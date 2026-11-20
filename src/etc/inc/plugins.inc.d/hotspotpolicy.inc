@@ -1,0 +1,50 @@
+<?php
+
+/*
+ * SPDX-License-Identifier: BSD-2-Clause
+ * Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+ *
+ * Each captive portal zone's policy, registered at every filter reload (settled point nq1) - never among
+ * the owner's rules in Firewall: Rules, so turning the plugin off or removing it leaves nothing behind
+ * there, as the portal's own rules (captiveportal.inc) and os-blocklists' are registered. Which rules, in
+ * which order and why, is library OPNsense\HotspotPolicy\Rules: for each zone with a policy, at priority
+ * 1000 - after the portal's own rules and before every rule of the owner's - the destinations its
+ * logged-in clients may reach past this firewall, at their limits per client, and a block of the rest.
+ * The firewall itself is never opened by a policy: what the zone's clients reach on it stays with the
+ * rules that decide it without the plugin.
+ *
+ * Registered only while the plugin is on. The pipes the rules name are the ones Apply wrote into the
+ * Traffic Shaper's model (scripts/hotspotpolicy/apply.php): a pipe that is not there, or switched off, is
+ * left out of its rule, never named in it.
+ *
+ * A rule this hook cannot register must not stop the ruleset from loading (os-xgs-npu issue 969): the
+ * hook runs inside filter_configure_sync(), and at boot an error escaping it leaves the machine at a
+ * single-user prompt. So anything that goes wrong is said in the system log and the reload goes on. The
+ * settings are read out of $config, by element name, as os-quota's hook reads its own; nothing here
+ * logs while things are as they should be - it runs at every reload.
+ */
+
+function hotspotpolicy_firewall($fw)
+{
+    global $config;
+
+    try {
+        // the library goes with the plugin: a hook left behind by a removal that did not finish must not be
+        // what stops a reload
+        if (!class_exists('OPNsense\HotspotPolicy\Rules')) {
+            return $fw;
+        }
+        $in = \OPNsense\HotspotPolicy\Rules::read($config);
+        if (!$in['enabled']) {
+            return $fw;
+        }
+        // every rule built before the first is registered, so a policy is in whole or not at all
+        foreach (\OPNsense\HotspotPolicy\Rules::build($in)['rules'] as $rule) {
+            $fw->registerFilterRule($rule[0], $rule[1]);
+        }
+    } catch (\Throwable $e) {
+        syslog(LOG_ERR, 'hotspotpolicy: the zone policies were left out: ' . $e->getMessage());
+    }
+
+    return $fw;
+}
