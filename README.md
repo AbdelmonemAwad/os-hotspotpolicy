@@ -100,7 +100,9 @@ with pfctl's `-M`, then pf's states read again and whatever is left of a connect
 id. A connection left its way out would come back at once if it is UDP (QUIC among it): the far end's next
 packet would make a new state on the zone's interface through OPNsense's own outbound pass, past the policy,
 its pipes and its tag. It first waits for pf to hold the new rules - the filter reload returns before pf
-may - a second at a time, 15 times at most.
+may - a second at a time, 15 times at most; if they do not come (a filter reload that failed), it cuts the
+connections of the plugin's rules that are gone and leaves each changed zone's others for the next Apply,
+as the old rules would make them again.
 
 **Removal** leaves the configuration as it was before the plugin: switched off, the filter reloaded without
 its rules, every connection its rules made cut, its pipes taken out of the Traffic Shaper's model and of

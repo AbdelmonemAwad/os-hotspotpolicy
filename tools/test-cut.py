@@ -10,7 +10,7 @@ and, with -M, each one's state the other way on another interface; by id that on
 hwdrop.py as a module of this test's that writes down what it was asked.
 
 What is checked: pf's states read as connections - their two ends, who made them, every state's id and label;
-the firewall's own addresses read from ifconfig; then the cut - a connection one of the plugin's passes made
+the firewall's own addresses and its interfaces' broadcast ones read from ifconfig; then the cut - a connection one of the plugin's passes made
 whose label no rule has now cut, by its label with its way out; one of a zone's clients past the firewall that
 the zone's rules did not make cut, by id, only when the zone's rules changed since the last cut; never a
 connection to the firewall itself, to a broadcast or multicast address, nor anyone else's; a connection the
@@ -19,7 +19,8 @@ one's way out among them, which would otherwise bring it back past the policy - 
 far end's side, and pf's states read again for it, every state read before killed by id when that reading
 fails. With os-xgs-npu, in hardware first and handed back after, each connection by both its ends;
 a hardware step past its deadline left there and the pf cut done all the same; without hwdrop.py the pf cut
-alone. The wait for pf to hold the new rules, and the cut done all the same when it does not come. Then
+alone. The wait for pf to hold the new rules; when they do not come, the connections of the plugin's rules that are
+gone cut, each changed zone's others and the record of the last cut left for the next Apply. Then
 dummynet's leftovers apply.json lists, deleted after the kills, each no rule pf holds names - one a rule
 still names kept, none when pf's rules cannot be read, none at the removal (apply.php does it there). The
 removal's --all: every connection of the plugin's rules. Nothing to go by, or no states to read: said, nothing
@@ -288,15 +289,16 @@ check('a UDP connection (QUIC): one, from its state on the zone\'s interface and
 back = cut.states(FAR)
 check('a way back made from the far end\'s side: told as the same connection as its way out, by its pair',
       back['udp 198.51.100.50:443 192.0.2.150:51000'].get('pair', 'none'), back['udp 192.0.2.150:51000 198.51.100.50:443'].get('pair'))
-own = set()
 with open(IFCONFIG) as f:
-    for words in (l.split() for l in f):
-        if len(words) > 1 and words[0] in ('inet', 'inet6'):
-            own.add(words[1].split('%')[0])
-check('past this firewall: an address beyond it yes; its own, a broadcast, a multicast, a link-local one no',
-      [cut.past_this_firewall(a, own) for a in ('198.51.100.7', '2001:db8:5::10', '192.0.2.129', '255.255.255.255',
-                                                 '224.0.0.251', 'ff02::fb', 'fe80::9', '2001:db8:1::1', 'nonsense')],
-      [True, True, False, False, False, False, False, False, False])
+    own = cut.own_from(f.read())
+check('the firewall\'s own addresses from ifconfig, its interfaces\' broadcast ones among them, a scope cut off',
+      sorted(own), sorted(['198.51.100.1', '198.51.100.255', 'fe80::1', '192.0.2.1', '192.0.2.127', '2001:db8::1',
+                           '192.0.2.129', '192.0.2.255', '2001:db8:1::1', '127.0.0.1', '::1']))
+check('past this firewall: an address beyond it yes; its own, a broadcast - the limited one and a subnet\'s - a multicast, '
+      'a link-local one no', [cut.past_this_firewall(a, own) for a in (
+          '198.51.100.7', '2001:db8:5::10', '192.0.2.129', '255.255.255.255', '192.0.2.255', '192.0.2.127', '224.0.0.251',
+          'ff02::fb', 'fe80::9', '2001:db8:1::1', 'nonsense')],
+      [True, True, False, False, False, False, False, False, False, False, False])
 
 # --- the cut ------------------------------------------------------------------------------------------------
 
@@ -370,8 +372,12 @@ try:
     with open(os.path.join(tmp, 'settle'), 'w') as f:
         f.write('99')
     code, answer, calls, hw = run(tmp)
-    check('pf never holding them: cut all the same after 15 looks, and said', (answer['waited'], answer['settled'], answer['cut'],
-          any('did not hold' in n for n in answer['notes'])), (15, False, 4, True))
+    with open(os.path.join(tmp, 'state', 'state.json')) as f:
+        kept = json.load(f)
+    check('pf never holding them (a filter reload that failed): after 15 looks the connections of the plugin\'s rules that are '
+          'gone cut, the zone\'s others and the record of the last cut left for the next Apply, and said',
+          (answer['waited'], answer['settled'], answer['cut'], answer['zone_wide'], kept,
+           any('did not hold' in n for n in answer['notes'])), (15, False, 3, 0, {'applied': {'0': [OLD]}}, True))
 
     setup(tmp, hwdrop=False)
     plan(tmp, applied={'0': [OLD]})

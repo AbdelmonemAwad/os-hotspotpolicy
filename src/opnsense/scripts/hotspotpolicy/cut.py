@@ -44,7 +44,9 @@ of hardware once pf no longer holds it.
 
 The filter reload returns before pf may hold the new rules - os-quota's lab found the old ones there still
 (2026-11-20) - so this first looks for the expected labels in `pfctl -sr`, a second at a time, LOOKS times
-at most, and cuts all the same if they do not come, saying so.
+at most. If they do not come - a filter reload that failed leaves the old rules - it cuts the connections of
+the plugin's rules that are gone, and leaves each changed zone's other connections, and the record of the
+last cut, for the next Apply, saying so: the old rules would make them again.
 
 Last, dummynet's leftovers: the pipes Apply took out of the Traffic Shaper's model that dummynet still holds
 (apply.json's "tidy"), deleted by number now that the old rules are gone and their connections cut - each
@@ -264,24 +266,35 @@ def states(text):
     return found
 
 
-def own_addresses():
-    """The firewall's own addresses, as `ifconfig -a` lists them (CARP's among them); None when unread."""
-    status, out = run([IFCONFIG, '-a'])
-    if status != 0:
-        return None
+def own_from(text):
+    """The firewall's own addresses and its interfaces' broadcast ones, out of `ifconfig -a`'s text: each
+    `inet` and `inet6` address (CARP's among them) and each `broadcast` beside an inet one - a subnet's
+    broadcast is the zone's own segment, never past this firewall."""
     found = set()
-    for words in (line.split() for line in out.splitlines()):
-        if len(words) >= 2 and words[0] in ('inet', 'inet6'):
+    for words in (line.split() for line in (text or '').splitlines()):
+        if len(words) < 2 or words[0] not in ('inet', 'inet6'):
+            continue
+        heard = [words[1].split('%', 1)[0]]
+        if 'broadcast' in words[2:-1]:
+            heard.append(words[words.index('broadcast', 2) + 1])
+        for one in heard:
             try:
-                found.add(str(ipaddress.ip_address(words[1].split('%', 1)[0])))
+                found.add(str(ipaddress.ip_address(one)))
             except ValueError:
                 continue
     return found
 
 
+def own_addresses():
+    """own_from() of `ifconfig -a`; None when it cannot be read."""
+    status, out = run([IFCONFIG, '-a'])
+    return own_from(out) if status == 0 else None
+
+
 def past_this_firewall(responder, own):
-    """Whether a connection's far end is past the firewall: not one of its own addresses, nor a multicast,
-    broadcast, link-local or unspecified one."""
+    """Whether a connection's far end is past the firewall: not one of its own addresses nor its interfaces'
+    broadcast ones (own_from()), nor a multicast, the limited broadcast, a link-local or an unspecified one -
+    the rules' own segment (library Rules, LOCAL)."""
     try:
         ip = ipaddress.ip_address(responder)
     except ValueError:
@@ -444,7 +457,8 @@ def cut(everything=False, now=time.time):
         held = loaded()
     settled = everything or held == {z: l for z, l in expected.items() if l}
     if not settled:
-        say('pf did not hold the rules Apply expects after %d looks: the cut goes by what Apply wrote' % looks)
+        say('pf did not hold the rules Apply expects after %d looks: only the connections of the plugin\'s rules '
+            'that are gone were cut; each changed zone\'s other connections are left for the next Apply' % looks)
 
     status, text = run([PFCTL, '-vvs', 'state'])
     if status != 0:
@@ -465,8 +479,10 @@ def cut(everything=False, now=time.time):
         stale_labels |= labels - every
 
     # each zone whose rules changed since the last cut: its clients' connections past the firewall that its
-    # rules now did not make
-    changed = [] if everything else sorted(z for z, l in expected.items() if applied is None or applied.get(z) != l)
+    # rules now did not make - not while pf may still hold the old rules (a filter reload that failed), which
+    # would make them again; nor is the last cut then recorded as done, so the next Apply sees the change
+    changed = [] if everything or not settled else sorted(z for z, l in expected.items()
+                                                          if applied is None or applied.get(z) != l)
     own = own_addresses() if changed else set()
     if changed and own is None:
         say('the firewall\'s own addresses could not be read: only the plugin\'s own connections were cut')
@@ -517,7 +533,7 @@ def cut(everything=False, now=time.time):
     released = hardware(hw, 'release', groups, say)
     tidied = [] if everything else tidy(plan.get('tidy') if isinstance(plan.get('tidy'), list) else [], say)
 
-    if not everything:
+    if not everything and settled:
         if not save(os.path.join(STATE, 'state.json'), {'applied': {z: sorted(l) for z, l in expected.items()},
                                                           'at': int(now()), 'cut': len(cutting)}):
             say('state.json could not be written: the next Apply cuts each zone\'s other connections again')
