@@ -1,0 +1,42 @@
+<!--
+    SPDX-License-Identifier: BSD-2-Clause
+    Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+-->
+<form>
+    <field>
+        <id>policy.enabled</id>
+        <label>Enabled</label>
+        <type>checkbox</type>
+    </field>
+    <field>
+        <id>policy.zone</id>
+        <label>Zone</label>
+        <type>dropdown</type>
+        <help>One of Services: Captive Portal's zones; a zone has one policy. It applies to the zone's logged-in clients, on each of its interfaces. A zone with Disable firewall rules set gets nothing: the portal registers none of its own rules then, and a policy's would stand alone.</help>
+    </field>
+    <field>
+        <id>policy.destinations</id>
+        <label>Allowed destinations</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Where the zone's logged-in clients may go past this firewall, decided before your own firewall rules: addresses, networks, interfaces' networks (lan, opt1), aliases, or any - everywhere past this firewall, your other networks too. Every other destination past it is blocked. What they reach on the firewall itself - its web GUI, its DNS, the portal's pages - stays as your own rules and the portal's make it: a policy never opens the firewall, whatever a network or an alias listed here holds.</help>
+    </field>
+    <field>
+        <id>policy.download</id>
+        <label>Download per client (Mbit/s)</label>
+        <type>text</type>
+        <help>The most each logged-in client may download, in Mbit/s with up to three decimals (0.5 is 500 kbit/s), from 0.1 to 4000; empty: no limit. Apply makes its pipes in Firewall: Shaper, IPv4 and IPv6, each client's address a queue of its own. Not measured on an appliance with this plugin yet.</help>
+    </field>
+    <field>
+        <id>policy.upload</id>
+        <label>Upload per client (Mbit/s)</label>
+        <type>text</type>
+        <help>The most each logged-in client may upload, as Download. Upload limits are not measured yet: in the lab on an XGS 3300 an upload through such a limit stopped after its first second, while a download kept to its own; the cause is not found yet.</help>
+    </field>
+    <field>
+        <id>policy.description</id>
+        <label>Description</label>
+        <type>text</type>
+    </field>
+</form>
