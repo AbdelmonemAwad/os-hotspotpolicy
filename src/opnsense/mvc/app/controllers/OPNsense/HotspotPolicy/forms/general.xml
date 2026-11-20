@@ -13,6 +13,6 @@
         <id>hotspotpolicy.general.tag</id>
         <label>Tag of limited connections</label>
         <type>text</type>
-        <help>The pf tag set by a zone's rules that carry a limit. Named in XGS: Settings, Never offloaded by a rule's tag, it makes os-xgs-npu keep those connections with the host, where the limit holds: a connection the coprocessor takes over leaves its pipe behind. This plugin never changes XGS: Settings itself. Without os-xgs-npu it changes nothing. A letter first, then letters, digits, "_", "-" and "."; empty: none.</help>
+        <help>A pf tag, set by a zone's rules that carry a limit. Named in XGS: Settings, Never offloaded by a rule's tag, it makes os-xgs-npu keep those connections with the host, where the limit holds: a connection the coprocessor takes over leaves its pipe behind. This plugin never changes XGS: Settings itself. Without os-xgs-npu it changes nothing. A letter first, then letters, digits, "_", "-" and "."; empty: none.</help>
     </field>
 </form>

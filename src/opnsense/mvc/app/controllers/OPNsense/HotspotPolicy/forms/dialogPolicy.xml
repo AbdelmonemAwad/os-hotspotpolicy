@@ -26,13 +26,13 @@
         <id>policy.download</id>
         <label>Download per client (Mbit/s)</label>
         <type>text</type>
-        <help>The most each logged-in client may download, in Mbit/s with up to three decimals (0.5 is 500 kbit/s), from 0.1 to 4000; empty: no limit. Apply makes its pipes in Firewall: Shaper, IPv4 and IPv6, each client's address a queue of its own. Not measured on an appliance with this plugin yet.</help>
+        <help>How much each logged-in client may download at most, in Mbit/s with up to three decimals (0.5 is 500 kbit/s), from 0.1 to 4000; empty: no limit. Apply makes its pipes in Firewall: Shaper, IPv4 and IPv6, each client's address a queue of its own. Not measured on an appliance with this plugin yet.</help>
     </field>
     <field>
         <id>policy.upload</id>
         <label>Upload per client (Mbit/s)</label>
         <type>text</type>
-        <help>The most each logged-in client may upload, as Download. Upload limits are not measured yet: in the lab on an XGS 3300 an upload through such a limit stopped after its first second, while a download kept to its own; the cause is not found yet.</help>
+        <help>How much each logged-in client may upload at most, as Download. Upload limits are not measured yet: in the lab on an XGS 3300 an upload through such a limit stopped after its first second, while a download kept to its own; the cause is not found yet.</help>
     </field>
     <field>
         <id>policy.description</id>
