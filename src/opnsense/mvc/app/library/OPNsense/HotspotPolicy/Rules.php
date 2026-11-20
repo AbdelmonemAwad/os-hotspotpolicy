@@ -18,27 +18,40 @@ namespace OPNsense\HotspotPolicy;
  * the firewall and the portal's pages at 1 and 2, its block of every client not logged in at 6 - and
  * before every rule of the owner's, which start at 200000 (FilterRuleField::getPriority()). They name the
  * portal's table of the zone's logged-in clients, <__captiveportal_zone_N>, as the source (nq2), on each of
- * the zone's interfaces, inbound:
+ * the zone's interfaces, inbound, in this order:
  *
- *   for each allowed destination D, the mark and the pass -
- *     block in on IF from <zone> to D tag hsp_N_x              not quick: it decides nothing by itself
+ *   match in on IF from <zone> to ! (self) tag hsp_N_past       everything past this firewall
+ *   for each allowed destination D, its mark -
+ *     match in on IF from <zone> to D tag hsp_N_x               D's, tagged again
+ *   match in on IF from <zone> to { 224.0.0.0/4, 255.255.255.255, (IF's device:broadcast),
+ *       169.254.0.0/16, ff00::/8, fe80::/10 } tag hsp_N_local  the zone's own segment, never past it
+ *   for each D and each of its families, its pass -
  *     pass in quick on IF inet|inet6 from <zone> to ! (self) tagged hsp_N_x keep state
- *         [the zone's pipes] [tag T]                             D's traffic past this firewall
- *   then the block of the rest -
- *     block in quick on IF from <zone> to ! (self)             every other destination past it
+ *         [the zone's pipes] [tag "T"]                           D's traffic past this firewall
+ *   block in quick on IF from <zone> to ! (self) tagged hsp_N_past   every other destination past it
  *
- * "any" as the destination is the pass alone, to ! (self), and no block.
+ * "any" as the destination is one pass per family for hsp_N_past, and no block.
  *
- * THE FIREWALL ITSELF IS NEVER OPENED BY A POLICY. A pass to D at priority 1000 would come before the
- * owner's own rules for every address D holds, this firewall's among them where D is a network around one
- * of its interfaces or an alias that lists one - its web GUI, its SSH - which the owner's rules may close
- * to the zone's clients (os-quota's review, 2026-11-20: passes before the owner's rules opened what his
- * rules closed). So D is not a pass's destination: the mark tags what goes to D and lets evaluation go on,
- * the pass takes only what is tagged and goes past the firewall, and what goes to the firewall itself
- * falls through to the rules that decided it before - the owner's, core's anti-lockout. pf keeps a tag set
- * by a rule that is not the last to match ("Tags are sticky", pf.conf(5)), and a later rule's `tagged`
- * reads it. A mark that ends up the last match - traffic to the firewall that no later rule decides - is a
- * block, as the default deny it stands in for.
+ * THE FIREWALL ITSELF AND ITS SEGMENT ARE NEVER DECIDED BY A POLICY. A pass to D at priority 1000 would come
+ * before the owner's own rules for every address D holds, this firewall's among them where D is a network
+ * around one of its interfaces or an alias that lists one - its web GUI, its SSH - which the owner's rules
+ * may close to the zone's clients (os-quota's review, 2026-11-20: passes before the owner's rules opened
+ * what his rules closed). So D is not a pass's destination: the mark tags what goes to D and lets
+ * evaluation go on, the pass takes only what is tagged and goes past the firewall. The same holds for what
+ * a client sends to its own segment's multicast, broadcast and link-local addresses: none of them is the
+ * firewall's own unicast address, which is all `(self)` holds, yet they are what the firewall's own
+ * services receive on the zone's port - an mDNS repeater, a UDP broadcast relay, miniupnpd's SSDP, an IGMP
+ * proxy - so the local mark tags them after every other mark, and no quick rule of the plugin's takes them,
+ * whatever network or alias listed holds them. What goes to the firewall itself or to its segment falls
+ * through to the rules that decided it before the policy - the owner's, core's - as cut.py leaves those
+ * connections alone. Nothing is told apart by a negated list: pf reads `to ! { a, b }` as a rule for each
+ * negated entry, which together match everything.
+ *
+ * The marks are `match` rules (os-trafficpriority registers its own the same way): pf applies a match
+ * rule's tag and goes on to the next rule, a packet carries one tag, the one the last matching rule set,
+ * and a later rule's `tagged` reads it (pf.c). A match rule decides nothing, so it is never quick and never
+ * logs: a packet no later rule decides meets core's default deny, logged as it is. Each carries no reply-to
+ * (`disablereplyto`), which pf does not take on a match rule.
  *
  * THE LIMITS (nq5): per client, as two pipes per family in the Traffic Shaper's model - the download's
  * masked by the destination, the upload's by the source, each address a queue of its own; IPv4 and IPv6
@@ -57,7 +70,8 @@ namespace OPNsense\HotspotPolicy;
  * LABELS. Each pass is labelled hsp-N-<12 hex> from its zone, destination, family, pipes and tag, so a
  * connection made under one that has changed or gone carries a label no rule has any more: scripts/
  * hotspotpolicy/cut.py cuts those at Apply (nq9) - a destination taken off the list, a limit set, changed
- * from one pipe to another or taken off, another tag. The mark is hsp-N-to-<12 hex>, the block hsp-N-block.
+ * from one pipe to another or taken off, another tag. A mark is hsp-N-to-<12 hex>, the other two hsp-N-past
+ * and hsp-N-local, the block hsp-N-block.
  *
  * A zone gets nothing while the plugin is off, its policy is off, the zone is off or not there, or has
  * "Disable firewall rules" set (nq10): then the portal registers none of its own either, and the plugin's
@@ -88,9 +102,12 @@ class Rules
     const PIPE_FIELDS = ['number', 'enabled', 'bandwidth', 'bandwidthMetric', 'queue', 'mask', 'buckets',
         'scheduler', 'codel_enable', 'codel_target', 'codel_interval', 'codel_ecn_enable', 'pie_enable',
         'fqcodel_quantum', 'fqcodel_limit', 'fqcodel_flows', 'origin', 'delay', 'description'];
-    // the pf tag a pass with a pipe sets: a letter first, then what XGS: Settings' tag takes (flow_tag), as
-    // pfctl reads a word that begins with a digit as a number
+    // the pf tag a pass with a pipe sets: a letter first, then what XGS: Settings' tag takes (flow_tag)
     const TAG = '/^[A-Za-z][A-Za-z0-9_.-]{0,62}$/';
+    // a zone's own segment, which is never past this firewall: multicast, the limited broadcast, link-local;
+    // and, per interface, its device's broadcast (pf's (device:broadcast)) - as pf.conf(5)'s own example of
+    // what is not to be routed, and as cut.py's past_this_firewall() leaves out
+    const LOCAL = ['224.0.0.0/4', '255.255.255.255', '169.254.0.0/16', 'ff00::/8', 'fe80::/10'];
 
     /* --- config.xml, as an array ------------------------------------------------------------------- */
 
@@ -168,6 +185,7 @@ class Rules
             'zones' => [],
             'aliases' => [],
             'interfaces' => [],
+            'devices' => [],
             'pipes' => [],
             'references' => [],
             // as the portal logs its own: the default pass and block rules' logging settings
@@ -207,6 +225,11 @@ class Rules
         foreach (is_array($interfaces) ? $interfaces : [] as $name => $row) {
             if (is_string($name) && preg_match('/^[a-z0-9_]+$/', $name)) {
                 $in['interfaces'][$name] = true;
+                // its device, for pf's (device:broadcast): a name pf takes, at most IFNAMSIZ - 1 characters
+                $device = self::text($row, 'if');
+                if (preg_match('/^[A-Za-z][A-Za-z0-9_.]{0,14}$/', $device)) {
+                    $in['devices'][$name] = $device;
+                }
             }
         }
         foreach (self::rows(self::path($config, ['OPNsense', 'TrafficShaper', 'pipes', 'pipe'])) as $row) {
@@ -508,6 +531,32 @@ class Rules
     }
 
     /**
+     * A mark: a match rule that tags what a zone's clients send to $to (negated when $not) and decides
+     * nothing - never quick, never logged, no reply-to.
+     */
+    private static function mark($interface, $table, $to, $not, $tag, $label, $descr)
+    {
+        $conf = [
+            'type' => 'match',
+            'interface' => $interface,
+            'direction' => 'in',
+            'quick' => false,
+            'from' => $table,
+            'to' => $to,
+            'tag' => $tag,
+            'disablereplyto' => true,
+            'label' => $label,
+            'descr' => $descr,
+            'log' => false,
+            '#ref' => self::REF,
+        ];
+        if ($not) {
+            $conf['to_not'] = true;
+        }
+        return $conf;
+    }
+
+    /**
      * Every rule the hook registers, in order, as [priority, conf]; and what each policy came to:
      * [rules => [...], policies => [uuid => [state, zoneid, labels, skipped, pipes, destinations]], labels =>
      * [zoneid => [pass labels]]]. A policy's state: in_force; or plugin_off, off, zone_missing, zone_off,
@@ -562,27 +611,32 @@ class Rules
                 }
             }
             $any = isset($dests['any']);
+            $past = 'hsp_' . $zoneid . '_past';
             foreach ($zone['interfaces'] as $interface) {
+                $out['rules'][] = [self::PRIORITY, self::mark($interface, $table, '(self)', true, $past,
+                    'hsp-' . $zoneid . '-past', self::DESCRIPTION . $name . ', past this firewall')];
+                // each destination's mark; "any" takes what is past this firewall as it is
+                $marks = [];
                 foreach ($dests as $entry => $dest) {
-                    $mark = $any ? null : 'hsp_' . $zoneid . '_' . substr(sha1('mark|' . $entry), 0, 12);
-                    if ($mark !== null) {
-                        $out['rules'][] = [self::PRIORITY, [
-                            'type' => 'block',
-                            'interface' => $interface,
-                            'direction' => 'in',
-                            'quick' => false,
-                            'from' => $table,
-                            'to' => $dest['to'],
-                            'tag' => $mark,
-                            'label' => 'hsp-' . $zoneid . '-to-' . substr(sha1('mark|' . $entry), 0, 12),
-                            // what the log names it by: it decides only what goes to the firewall itself and
-                            // no later rule passed or blocked, as the default deny would
-                            'descr' => self::DESCRIPTION . $name . ', ' . $entry . ' marked as allowed; to this ' .
-                                'firewall itself, no rule passed it',
-                            'log' => $in['log_block'],
-                            '#ref' => self::REF,
-                        ]];
+                    if ($any) {
+                        $marks[$entry] = $past;
+                        continue;
                     }
+                    $hash = substr(sha1('mark|' . $entry), 0, 12);
+                    $marks[$entry] = 'hsp_' . $zoneid . '_' . $hash;
+                    $out['rules'][] = [self::PRIORITY, self::mark($interface, $table, $dest['to'], false, $marks[$entry],
+                        'hsp-' . $zoneid . '-to-' . $hash, self::DESCRIPTION . $name . ', ' . $entry . ' marked as allowed')];
+                }
+                // the zone's own segment last, so a listed network or alias that holds it does not take it
+                $local = self::LOCAL;
+                if (isset($in['devices'][$interface])) {
+                    array_splice($local, 2, 0, ['(' . $in['devices'][$interface] . ':broadcast)']);
+                }
+                $out['rules'][] = [self::PRIORITY, self::mark($interface, $table, implode(',', $local), false,
+                    'hsp_' . $zoneid . '_local', 'hsp-' . $zoneid . '-local', self::DESCRIPTION . $name .
+                    ', its own segment\'s multicast, broadcast and link-local addresses: left to the rules after these')];
+                foreach ($dests as $entry => $dest) {
+                    $mark = $marks[$entry];
                     foreach ($dest['families'] as $family) {
                         list($up, $down) = $pipes[$family];
                         $conf = [
@@ -595,10 +649,8 @@ class Rules
                             'to' => '(self)',
                             'to_not' => true,
                             'statetype' => 'keep',
+                            'tagged' => $mark,
                         ];
-                        if ($mark !== null) {
-                            $conf['tagged'] = $mark;
-                        }
                         if ($up !== null) {
                             $conf['shaper1'] = $up[0];
                             if ($down !== null) {
@@ -633,6 +685,8 @@ class Rules
                         'from' => $table,
                         'to' => '(self)',
                         'to_not' => true,
+                        'tagged' => $past,
+                        'disablereplyto' => true,
                         'label' => 'hsp-' . $zoneid . '-block',
                         'descr' => self::DESCRIPTION . $name . ', every other destination past this firewall',
                         'log' => $in['log_block'],

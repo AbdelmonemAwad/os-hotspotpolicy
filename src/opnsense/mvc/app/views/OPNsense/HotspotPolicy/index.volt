@@ -349,7 +349,7 @@
             </tfoot>
         </table>
         <div class="text-muted hp-note">
-            {{ lang._('A policy decides where its zone\'s logged-in clients may go past this firewall before your own firewall rules do, and blocks the rest past it; what they reach on the firewall itself stays as your rules make it. pf decides a connection when it opens: Apply cuts each connection a policy\'s rules made that it no longer allows - a destination taken off, a limit set, changed or taken off - and, in a zone whose policy changed, its clients\' connections past this firewall that its rules did not make; with os-xgs-npu, on the coprocessor first.') }}
+            {{ lang._('A policy decides where its zone\'s logged-in clients may go past this firewall before your own firewall rules do, and blocks the rest past it; what they reach on the firewall itself, and what they send to their own segment\'s multicast and broadcast addresses, stay as your rules make them. pf decides a connection when it opens: Apply cuts each connection a policy\'s rules made that it no longer allows - a destination taken off, a limit set, changed or taken off - and, in a zone whose policy changed, its clients\' connections past this firewall that its rules did not make; with os-xgs-npu, on the coprocessor first.') }}
         </div>
         <div class="text-muted hp-note">
             {{ lang._('Each limit is per client: pipes in Firewall: Shaper with this plugin\'s origin, a download and an upload pipe for IPv4 and for IPv6, each client\'s address a queue of its own. Each Apply reloads the filter, and os-xgs-npu then takes every connection out of the coprocessor; each goes back to it as it carries traffic.') }}

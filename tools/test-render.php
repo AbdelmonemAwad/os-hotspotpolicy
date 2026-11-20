@@ -13,10 +13,12 @@
  * they are. The Alias and Traffic Shaper models they ask are stand-ins with this test's aliases and pipes.
  * Without OPNSENSE_TREE it says so and checks nothing (CI has no OPNsense).
  *
- * What is checked: each rule as pf text - the mark not quick with its tag, each pass quick past the firewall
- * for its tag with its family, keep state, the pipes as dnpipe (up, down), dnpipe up, or dnpipe (0, down),
- * and the plugin's tag; the block quick; the labels; an alias written as its macro and an interface's network
- * as pf's dynamic network; and no rule commented out.
+ * What is checked: each rule as pf text - the marks match rules, neither quick nor logged nor with a reply-to,
+ * each with its tag: what goes past the firewall, each destination, the zone's own segment one line an entry
+ * with its device's broadcast as pf's (device:broadcast); each pass quick past the firewall for its mark with
+ * its family, keep state, the pipes as dnpipe (up, down), dnpipe up, or dnpipe (0, down), and the plugin's
+ * tag; the block quick for what is still marked past the firewall; the labels; an alias written as its macro
+ * and an interface's network as pf's dynamic network; and no rule commented out.
  *
  *   OPNSENSE_TREE=/usr/local php tools/test-render.php
  */
@@ -122,14 +124,17 @@ namespace {
         foreach (Rules::build(Rules::read($config))['rules'] as $rule) {
             $conf = $rule[1];
             $conf['#priority'] = $rule[0];
-            $out[] = trim((string)(new FilterRule($interfaces, $gateways, $conf)));
+            // a rule whose destination is a list is written as a line an entry, as Rule.php's reader() makes them
+            foreach (explode("\n", trim((string)(new FilterRule($interfaces, $gateways, $conf)))) as $line) {
+                $out[] = $line;
+            }
         }
         return $out;
     }
 
     $config = function ($destinations, $download, $upload) use ($z, $rows, $record) {
         return [
-            'interfaces' => ['lan' => [], 'opt1' => []],
+            'interfaces' => ['lan' => ['if' => 'igb1'], 'opt1' => ['if' => 'igb2']],
             'OPNsense' => [
                 'HotspotPolicy' => ['general' => ['enabled' => '1', 'tag' => 'hotspot_limit'], 'policies' => ['policy' => [
                     '@attributes' => ['uuid' => 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'], 'enabled' => '1', 'zone' => $z,
@@ -144,32 +149,44 @@ namespace {
 
     $text = render($config('198.51.100.0/25,servers,lan', '20', '5'));
     $built = Rules::build(Rules::read($config('198.51.100.0/25,servers,lan', '20', '5')));
-    $tag = $built['rules'][0][1]['tag'];
-    $label = $built['rules'][1][1]['label'];
-    check(count($text) === 9, 'a list of three: nine rules written - got ' . count($text));
+    $tag = $built['rules'][1][1]['tag'];
+    $label = $built['rules'][5][1]['label'];
+    $zone = 'on igb2 from {<__captiveportal_zone_0>} ';
+    check(count($text) === 16, 'a list of three: sixteen rules written, the zone\'s segment one an entry - got ' . count($text));
     check(strpos(implode("\n", $text), '#debug') === false && !preg_grep('/^#/', $text),
         'no rule commented out, no conversion failure noted');
-    check(strpos($text[0], 'block in log on igb2 from {<__captiveportal_zone_0>} to {198.51.100.0/25} tag ' . $tag . ' label "hsp-0-to-')
-        === 0 && strpos($text[0], ' quick ') === false, 'the mark: a block, not quick, to the network, with its tag - ' . $text[0]);
-    check(strpos($text[1], 'pass in log quick on igb2 inet from {<__captiveportal_zone_0>} to {!(self)} keep state tag hotspot_limit tagged ' .
-        $tag . ' dnpipe (10002, 10000) label "' . $label . '"') === 0,
+    check(strpos($text[0], 'match in ' . $zone . 'to {!(self)} tag hsp_0_past label "hsp-0-past"') === 0,
+        'the first mark: what goes past the firewall - ' . $text[0]);
+    check(strpos($text[1], 'match in ' . $zone . 'to {198.51.100.0/25} tag ' . $tag . ' label "hsp-0-to-') === 0,
+        'a destination\'s mark: to the network, with its tag - ' . $text[1]);
+    check(strpos($text[2], 'match in ' . $zone . 'to $servers tag ') === 0, 'an alias as its macro - ' . $text[2]);
+    check(strpos($text[3], 'to {(igb1:network)} tag ') !== false, 'an interface\'s network as pf\'s dynamic network - ' . $text[3]);
+    $segment = array_map(function ($line) {
+        return preg_match('/^match in on igb2 from \{<__captiveportal_zone_0>\} to \{([^}]+)\} tag hsp_0_local label "hsp-0-local"/',
+            $line, $m) ? $m[1] : $line;
+    }, array_slice($text, 4, 6));
+    check($segment === ['224.0.0.0/4', '255.255.255.255', '(igb2:broadcast)', '169.254.0.0/16', 'ff00::/8', 'fe80::/10'],
+        'the zone\'s own segment marked last, a line an entry, its device\'s broadcast as pf\'s own - ' . json_encode($segment));
+    check(!preg_grep('/^match .*\b(quick|log|reply-to)\b/', $text), 'no mark quick, logged or with a reply-to');
+    check(strpos($text[10], 'pass in log quick on igb2 inet from {<__captiveportal_zone_0>} to {!(self)} keep state tag hotspot_limit ' .
+        'tagged ' . $tag . ' dnpipe (10002, 10000) label "' . $label . '"') === 0,
         'the pass: quick, its family, past the firewall, keep state, the plugin\'s tag, for the mark\'s tag, the pipes up and down - '
-        . $text[1]);
-    check(strpos($text[2], 'to $servers') !== false && strpos($text[2], 'block in log on igb2') === 0,
-        'an alias as its macro - ' . $text[2]);
-    check(strpos($text[4], 'pass in log quick on igb2 inet6 ') === 0 && strpos($text[4], 'dnpipe (10003, 10001)') !== false,
-        'the IPv6 pass with the IPv6 pipes - ' . $text[4]);
-    check(strpos($text[5], 'to {(igb1:network)}') !== false, 'an interface\'s network as pf\'s dynamic network - ' . $text[5]);
-    check(strpos($text[8], 'block in log quick on igb2 from {<__captiveportal_zone_0>} to {!(self)} label "hsp-0-block"') === 0,
-        'the block: quick, every other destination past the firewall - ' . $text[8]);
+        . $text[10]);
+    check(strpos($text[12], 'pass in log quick on igb2 inet6 ') === 0 && strpos($text[12], 'dnpipe (10003, 10001)') !== false,
+        'the IPv6 pass with the IPv6 pipes - ' . $text[12]);
+    check(strpos($text[15], 'block in log quick ' . $zone . 'to {!(self)} tagged hsp_0_past label "hsp-0-block"') === 0,
+        'the block: quick, what is still marked past the firewall - ' . $text[15]);
 
     $down = render($config('any', '20', ''));
-    check(count($down) === 2 && strpos($down[0], 'pass in log quick on igb2 inet from {<__captiveportal_zone_0>} to {!(self)} keep state ' .
-        'tag hotspot_limit dnpipe (0, 10000) label') === 0, 'any with a download limit alone: dnpipe (0, down) - ' . ($down[0] ?? ''));
+    check(count($down) === 9 && strpos($down[7], 'pass in log quick on igb2 inet from {<__captiveportal_zone_0>} to {!(self)} keep state ' .
+        'tag hotspot_limit tagged hsp_0_past dnpipe (0, 10000) label') === 0,
+        'any with a download limit alone: the marks, then a pass per family for what is past the firewall, dnpipe (0, down) - ' .
+        ($down[7] ?? ''));
     $up = render($config('any', '', '5'));
-    check(strpos($up[0], 'dnpipe 10002 label') !== false, 'an upload limit alone: dnpipe up - ' . ($up[0] ?? ''));
+    check(strpos($up[7] ?? '', 'dnpipe 10002 label') !== false, 'an upload limit alone: dnpipe up - ' . ($up[7] ?? ''));
     $free = render($config('any', '', ''));
-    check(strpos($free[0], 'dnpipe') === false && strpos($free[0], ' tag ') === false, 'no limit: no pipe, no tag - ' . ($free[0] ?? ''));
+    check(strpos($free[7] ?? '', 'dnpipe') === false && strpos($free[7] ?? '', ' tag ') === false,
+        'no limit: no pipe, no tag - ' . ($free[7] ?? ''));
 
     echo $failed ? "$failed of $checks checks failed\n" : "$checks checks passed\n";
     exit($failed ? 1 : 0);

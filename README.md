@@ -41,22 +41,28 @@ one page, off by default. A policy per zone of Services: Captive Portal:
 - **how fast** - a download and an upload limit per client, in Mbit/s with up to three decimals, from
   0.1 to 4000 (dummynet's bandwidth is 32 bits of bit/s); empty is no limit. Each client's address is a
   queue of its own;
-- **the firewall itself is never opened by a policy.** What a zone's clients reach on the firewall - its
-  web GUI, SSH, DNS, the portal's own pages - stays as the owner's rules, core's and the portal's make
-  it, whatever a network or an alias listed holds: a firewall address inside `lan`'s network, or in an
-  alias, is not opened by listing it.
+- **the firewall itself and the zone's own segment are never decided by a policy.** What a zone's clients
+  reach on the firewall - its web GUI, SSH, DNS, the portal's own pages - and what they send to their own
+  segment's multicast, broadcast and link-local addresses (mDNS, SSDP, IGMP, which an mDNS repeater, a UDP
+  broadcast relay, miniupnpd or an IGMP proxy on the firewall receive there) stay as the owner's rules,
+  core's and the portal's make them, whatever a network or an alias listed holds: a firewall address
+  inside `lan`'s network, or in an alias, is not opened by listing it, and `any` does not open the segment.
 
 **The rules** are registered at every filter reload by the plugin's hook (`plugins.inc.d/hotspotpolicy.inc`,
 the way the portal registers its own), never written among the owner's rules, so turning the plugin off or
 removing it leaves nothing there. At priority 1000: after the portal's own - DNS and its pages at 1 and 2,
 its block of every client not logged in at 6 - and before every rule of the owner's, which start at 200000.
 They take the portal's table of the zone's logged-in clients, `<__captiveportal_zone_N>`, as their source,
-inbound on each of the zone's interfaces. For each allowed destination a *mark* - a block that is not quick,
-which tags what goes to that destination and decides nothing by itself - and then a *pass* that takes only
-what carries the tag and goes past the firewall (`to ! (self)`), with the zone's pipes; then one quick block
-of every other destination past the firewall. `any` is the pass alone. What goes to the firewall itself
-matches no quick rule of the plugin's and falls through to the rules that decided it before. pf keeps a tag
-set by a rule that is not the last to match, and a later rule's `tagged` reads it. Each rule names the
+inbound on each of the zone's interfaces. First the *marks*, pf `match` rules that tag a packet and decide
+nothing (as os-trafficpriority's): one for everything past the firewall (`to ! (self)`), one for each allowed
+destination, and last one for the zone's own segment - `224.0.0.0/4`, `255.255.255.255`, the interface's own
+broadcast (`(igb2:broadcast)`), `169.254.0.0/16`, `ff00::/8`, `fe80::/10` - so a listed network or alias
+that holds them does not take them. A packet carries one tag, the last a matching rule set. Then for each
+destination a *pass* that takes only what carries its mark and goes past the firewall (`to ! (self)`), with
+the zone's pipes, and one quick block of what is still marked past the firewall. `any` is a pass per family
+for what is marked past the firewall, and no block. What goes to the firewall itself, or to the zone's own
+segment, matches no quick rule of the plugin's and falls through to the rules that decided it before. Each
+rule names the
 plugin's page (`#ref`), so Firewall: Rules' lookup opens it. A zone with **Disable firewall rules** set gets
 nothing - the portal registers none of its own then, and the plugin's would stand alone - nor a zone that is
 off or gone, nor a second policy for a zone. A policy none of whose destinations can be named any more (an
@@ -127,7 +133,9 @@ carries traffic.
 - **Destinations before login** - a walled garden: a policy applies to a zone's logged-in clients only, the
   portal's table of them; what a client reaches before logging in is the portal's, its allowed addresses.
 - **Ports** - a destination is an address, a network, an interface's network or an alias; not a port.
-- **The firewall itself** - never opened, never blocked: the owner's rules decide it.
+- **The firewall itself and the zone's own segment** - never opened, never blocked: the owner's rules decide
+  what a zone's clients send to the firewall's addresses and to their segment's multicast, broadcast and
+  link-local ones.
 - **XGS: Settings** - never written; nor a zone kept with the host other than by the tag the owner names.
 - **High availability** - the plugin's settings are not offered to XMLRPC sync.
 - **dummynet and ipfw** - loaded by OPNsense's shaper reload when the first pipe is made, and left loaded

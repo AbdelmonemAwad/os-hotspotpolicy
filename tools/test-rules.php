@@ -13,8 +13,11 @@
  * destination and each refusal - the firewall itself, a /0 network, a port alias, a name that is none - and
  * a list's own faults; a pipe's fingerprint and fields; every way Apply plans the pipes - new, the same, a
  * limit changed, edited by hand and kept, taken back, gone and made again, not needed, the owner's by a
- * reference or by its origin, a policy gone, the plugin off; and the rules - none while off, "any" as passes
- * alone, a list as a mark and a pass per destination and family then the block, each pass's pipes as
+ * reference or by its origin, a policy gone, the plugin off; and the rules - none while off; marks first,
+ * match rules that decide nothing: everything past the firewall, each destination, the zone's own segment
+ * (multicast, broadcast - its device's too - and link-local) last; then a pass per destination and family for
+ * its mark, "any" a pass per family for what is still marked past the firewall; then the block of the rest
+ * past it; every pass and block for a mark alone; each pass's pipes as
  * shaper1 and shaper2 or as dnpipe (0, down), the tag only on a pass with a pipe, a pipe off or gone left out,
  * the labels and what changes them, a zone off, gone, without its rules or taken by another policy, a policy
  * whose destinations are all gone closed, the portal's logging settings followed, priority 1000 everywhere.
@@ -280,37 +283,57 @@ same(array_unique(array_map(function ($r) { return $r[0]; }, $built['rules'])), 
 same(array_unique(array_map(function ($r) { return $r[1]['#ref']; }, $built['rules'])), ['ui/hotspotpolicy'],
     'the rules: every one links to the plugin\'s page');
 $opt1 = rules_of($built, null, 'opt1');
+$mark = function ($entry) {
+    return 'hsp_0_' . substr(sha1('mark|' . $entry), 0, 12);
+};
+$segment = '224.0.0.0/4,255.255.255.255,(igb2:broadcast),169.254.0.0/16,ff00::/8,fe80::/10';
 same(array_map(function ($r) { return [$r[1]['type'], $r[1]['quick'], $r[1]['to'], $r[1]['to_not'] ?? false,
-    $r[1]['ipprotocol'] ?? '', $r[1]['tagged'] ?? '', isset($r[1]['tag']) ? substr($r[1]['tag'], 0, 4) : '']; }, $opt1), [
-    ['block', false, '198.51.100.0/24', false, '', '', 'hsp_'],
-    ['pass', true, '(self)', true, 'inet', $opt1[0][1]['tag'], 'hots'],
-    ['block', false, 'servers', false, '', '', 'hsp_'],
-    ['pass', true, '(self)', true, 'inet', $opt1[2][1]['tag'], 'hots'],
-    ['pass', true, '(self)', true, 'inet6', $opt1[2][1]['tag'], 'hots'],
-    ['block', false, 'lan', false, '', '', 'hsp_'],
-    ['pass', true, '(self)', true, 'inet', $opt1[5][1]['tag'], 'hots'],
-    ['pass', true, '(self)', true, 'inet6', $opt1[5][1]['tag'], 'hots'],
-    ['block', true, '(self)', true, '', '', ''],
-], 'the rules of a list, on each of the zone\'s interfaces: per destination a mark that tags and decides nothing, then its '
-    . 'passes past the firewall for the tag, IPv4 for an IPv4 network and both for an alias or an interface\'s network; '
-    . 'then the block of every other destination past it');
-same(count(rules_of($built, null, 'opt2')), 9, 'the rules: the same on the zone\'s second interface');
+    $r[1]['ipprotocol'] ?? '', $r[1]['tagged'] ?? '', $r[1]['tag'] ?? '']; }, $opt1), [
+    ['match', false, '(self)', true, '', '', 'hsp_0_past'],
+    ['match', false, '198.51.100.0/24', false, '', '', $mark('198.51.100.0/24')],
+    ['match', false, 'servers', false, '', '', $mark('servers')],
+    ['match', false, 'lan', false, '', '', $mark('lan')],
+    ['match', false, $segment, false, '', '', 'hsp_0_local'],
+    ['pass', true, '(self)', true, 'inet', $mark('198.51.100.0/24'), 'hotspot_limit'],
+    ['pass', true, '(self)', true, 'inet', $mark('servers'), 'hotspot_limit'],
+    ['pass', true, '(self)', true, 'inet6', $mark('servers'), 'hotspot_limit'],
+    ['pass', true, '(self)', true, 'inet', $mark('lan'), 'hotspot_limit'],
+    ['pass', true, '(self)', true, 'inet6', $mark('lan'), 'hotspot_limit'],
+    ['block', true, '(self)', true, '', 'hsp_0_past', ''],
+], 'the rules of a list, on each of the zone\'s interfaces: everything past the firewall marked, each destination '
+    . 'marked again, the zone\'s own segment marked last; then each destination\'s passes past the firewall for its mark, '
+    . 'IPv4 for an IPv4 network and both for an alias or an interface\'s network; then the block of what is still marked '
+    . 'past it');
+$opt2 = rules_of($built, null, 'opt2');
+same([count($opt2), $opt2[4][1]['to']], [11, '224.0.0.0/4,255.255.255.255,(igb3:broadcast),169.254.0.0/16,ff00::/8,fe80::/10'],
+    'the rules: the same on the zone\'s second interface, its own device\'s broadcast in its segment');
+same(array_values(array_filter(array_map(function ($r) { return $r[1]['type'] === 'match' && ($r[1]['quick'] !== false ||
+    $r[1]['log'] !== false || empty($r[1]['disablereplyto'])) ? $r[1]['label'] : null; }, $built['rules']))), [],
+    'every mark a match rule that decides nothing: never quick, never logged, no reply-to');
+same(array_values(array_filter(array_map(function ($r) { return $r[1]['type'] !== 'match' && empty($r[1]['tagged']) ?
+    $r[1]['label'] : null; }, $built['rules']))), [], 'every pass and block takes only what a mark tagged');
+$noif = config();
+unset($noif['interfaces']['opt2']['if']);
+same(rules_of(Rules::build(Rules::read($noif)), null, 'opt2')[4][1]['to'], implode(',', Rules::LOCAL),
+    'an interface whose device config.xml does not name: its segment without the device\'s broadcast');
 same(array_unique(array_map(function ($r) { return $r[1]['from']; }, $built['rules'])), ['<__captiveportal_zone_0>'],
     'the rules: from the portal\'s table of the zone\'s logged-in clients');
 same(array_values(array_filter(array_map(function ($r) { return $r[1]['type'] === 'pass' && (empty($r[1]['to_not']) ||
     $r[1]['to'] !== '(self)') ? $r[1]['label'] : null; }, $built['rules']))), [],
     'the rules: no pass names a destination - each goes past the firewall, so the firewall itself is never opened by one');
-$pass = $opt1[1][1];
+$pass = $opt1[5][1];
 same([$pass['shaper1'], $pass['shaper2'], $pass['tag'], $pass['statetype'], $pass['direction'], isset($pass['dn'])],
-    [U4, D4, 'hotspot_limit', 'keep', 'in', false], 'a pass with both limits: the upload pipe as shaper1, the download one as '
-    . 'shaper2, the plugin\'s tag, keep state, inbound');
-same([$opt1[4][1]['shaper1'], $opt1[4][1]['shaper2']], [U6, D6], 'an IPv6 pass: the IPv6 pipes');
-same([$opt1[0][1]['log'], $opt1[1][1]['log'], $opt1[8][1]['log']], [true, true, true], 'the rules logged as the portal\'s are');
+    [U4, D4, 'hotspot_limit', 'keep', 'in', false], 'a pass with both limits: the upload pipe as shaper1, the download one '
+    . 'as shaper2, the plugin\'s tag, keep state, inbound');
+same([$opt1[7][1]['shaper1'], $opt1[7][1]['shaper2']], [U6, D6], 'an IPv6 pass: the IPv6 pipes');
+same([$opt1[0][1]['log'], $opt1[5][1]['log'], $opt1[10][1]['log']], [false, true, true],
+    'the passes and the block logged as the portal\'s rules are; a mark never');
 $labels = $built['labels'][0];
 same([count($labels), count(array_unique($labels)), count(array_filter($labels, function ($l) {
     return preg_match(Rules::PASS_LABEL, $l); }))], [5, 5, 5], 'the labels: one for each pass, each of the form cut.py takes');
-same([$opt1[0][1]['label'], $opt1[8][1]['label']], ['hsp-0-to-' . substr(sha1('mark|198.51.100.0/24'), 0, 12), 'hsp-0-block'],
-    'the labels of the mark and of the block');
+same([$opt1[0][1]['label'], $opt1[1][1]['label'], $opt1[4][1]['label'], $opt1[10][1]['label']], ['hsp-0-past',
+    'hsp-0-to-' . substr(sha1('mark|198.51.100.0/24'), 0, 12), 'hsp-0-local', 'hsp-0-block'],
+    'the labels of the marks and of the block, none of the form cut.py takes for a pass');
 same($built['policies'][P1]['state'] . '|' . json_encode($built['policies'][P1]['pipes']), 'in_force|' .
     json_encode(['up4' => 10002, 'down4' => 10000, 'up6' => 10003, 'down6' => 10001]), 'a policy in force, with the pipes it names');
 $again = Rules::build(Rules::read(config()));
@@ -342,14 +365,17 @@ $badtag = Rules::build(Rules::read(config(['OPNsense' => ['HotspotPolicy' => ['g
 same(isset(rules_of($badtag, 'pass', 'opt1')[0][1]['tag']), false, 'a tag pf would read as a number is never written');
 
 $any = Rules::build(Rules::read(config(['OPNsense' => ['HotspotPolicy' => ['policies' => ['policy' => ['destinations' => 'any']]]]])));
-same(array_map(function ($r) { return [$r[1]['type'], $r[1]['interface'], $r[1]['ipprotocol'], $r[1]['to'], $r[1]['to_not'],
-    isset($r[1]['tagged'])]; }, $any['rules']), [
-    ['pass', 'opt1', 'inet', '(self)', true, false], ['pass', 'opt1', 'inet6', '(self)', true, false],
-    ['pass', 'opt2', 'inet', '(self)', true, false], ['pass', 'opt2', 'inet6', '(self)', true, false]],
-    'any: the passes alone, past the firewall, each family with its pipes - no mark, no block');
+same(array_map(function ($r) { return [$r[1]['type'], $r[1]['interface'], $r[1]['ipprotocol'] ?? '', $r[1]['to_not'] ?? false,
+    $r[1]['tag'] ?? '', $r[1]['tagged'] ?? '']; }, $any['rules']), [
+    ['match', 'opt1', '', true, 'hsp_0_past', ''], ['match', 'opt1', '', false, 'hsp_0_local', ''],
+    ['pass', 'opt1', 'inet', true, 'hotspot_limit', 'hsp_0_past'], ['pass', 'opt1', 'inet6', true, 'hotspot_limit', 'hsp_0_past'],
+    ['match', 'opt2', '', true, 'hsp_0_past', ''], ['match', 'opt2', '', false, 'hsp_0_local', ''],
+    ['pass', 'opt2', 'inet', true, 'hotspot_limit', 'hsp_0_past'], ['pass', 'opt2', 'inet6', true, 'hotspot_limit', 'hsp_0_past']],
+    'any: what is past the firewall marked, the zone\'s own segment marked again, then a pass per family for what is '
+    . 'still marked past it, with its pipes - no block');
 $wide = Rules::build(Rules::read(config(['OPNsense' => ['HotspotPolicy' => ['policies' => ['policy' => [
     'destinations' => 'any,lan']]]]])));
-same(count($wide['rules']), 4, 'any beside another destination (refused at a save): read as any');
+same(count($wide['rules']), 8, 'any beside another destination (refused at a save): read as any');
 
 foreach ([
     ['zone_missing', ['OPNsense' => ['HotspotPolicy' => ['policies' => ['policy' => ['zone' => '33333333-3333-4333-8333-333333333333']]]]]],
@@ -366,11 +392,12 @@ same([$b['policies'][P1]['state'], $b['policies'][P2]['state']], ['in_force', 'z
 $closed = Rules::build(Rules::read(config(['OPNsense' => ['HotspotPolicy' => ['policies' => ['policy' => [
     'destinations' => 'nosuch,lanip']]]]])));
 same([$closed['policies'][P1]['state'], $closed['policies'][P1]['skipped'], array_map(function ($r) { return [$r[1]['type'],
-    $r[1]['label']]; }, $closed['rules'])], ['empty', ['nosuch' => 'unknown', 'lanip' => 'self'], [['block', 'hsp-0-block'],
-    ['block', 'hsp-0-block']]], 'a policy none of whose destinations can be named any more: closed - the block alone, and said');
+    $r[1]['label']]; }, $closed['rules'])], ['empty', ['nosuch' => 'unknown', 'lanip' => 'self'], [['match', 'hsp-0-past'],
+    ['match', 'hsp-0-local'], ['block', 'hsp-0-block'], ['match', 'hsp-0-past'], ['match', 'hsp-0-local'], ['block', 'hsp-0-block']]],
+    'a policy none of whose destinations can be named any more: closed - the block of what is past the firewall alone, and said');
 $part = Rules::build(Rules::read(config(['OPNsense' => ['HotspotPolicy' => ['policies' => ['policy' => [
     'destinations' => 'servers,nosuch']]]]])));
-same([$part['policies'][P1]['skipped'], count(rules_of($part, null, 'opt1'))], [['nosuch' => 'unknown'], 4],
+same([$part['policies'][P1]['skipped'], count(rules_of($part, null, 'opt1'))], [['nosuch' => 'unknown'], 6],
     'a destination that can no longer be named left out, the others kept');
 $lobby = config();
 $lobby['OPNsense']['HotspotPolicy']['policies']['policy'] = [$lobby['OPNsense']['HotspotPolicy']['policies']['policy'],
@@ -378,8 +405,9 @@ $lobby['OPNsense']['HotspotPolicy']['policies']['policy'] = [$lobby['OPNsense'][
         'upload' => '', 'description' => '', 'pipes' => '']];
 $b = Rules::build(Rules::read($lobby));
 same([array_keys($b['labels']), array_map(function ($r) { return [$r[1]['type'], $r[1]['ipprotocol'] ?? '', $r[1]['from']]; },
-    rules_of(['rules' => array_slice($b['rules'], 18)]))], [[0, 3], [['block', '', '<__captiveportal_zone_3>'],
-    ['pass', 'inet6', '<__captiveportal_zone_3>'], ['block', '', '<__captiveportal_zone_3>']]],
+    rules_of(['rules' => array_slice($b['rules'], 22)]))], [[0, 3], [['match', '', '<__captiveportal_zone_3>'],
+    ['match', '', '<__captiveportal_zone_3>'], ['match', '', '<__captiveportal_zone_3>'], ['pass', 'inet6', '<__captiveportal_zone_3>'],
+    ['block', '', '<__captiveportal_zone_3>']]],
     'a second zone: its own table, an IPv6 network\'s pass IPv6 alone');
 
 echo $failed ? "$failed of $checks checks failed\n" : "$checks checks passed\n";

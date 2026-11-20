@@ -10,12 +10,13 @@ registered, in its order and at its priority, through registerFilterRule() alone
 holds no policy, nor when the library is not there (a hook left behind by a removal that did not finish);
 an object that refuses a rule leaves the hook returning, not stopping the reload (os-xgs-npu issue 969); the
 hook calls by name only methods every one of them has. Then what the registered rules do, by pf's own way of
-choosing - each matching rule a candidate, a tag sticking whatever rule set it, the first quick match or else
-the last match deciding - to a packet from each kind of host to each kind of destination: a logged-in client
-of the zone reaches each allowed destination past this firewall through its pipes, and nothing else past
-it; what it sends to the firewall itself, inside an allowed network or not, is never decided by the
-plugin's rules - the owner's rules and core's decide it, as before the policy; nothing of anyone else's
-traffic, or of another interface's, is touched.
+choosing - a packet carrying one tag, the last a matching rule set, a match rule deciding nothing, the first
+quick match or else the last match deciding - to a packet from each kind of host to each kind of
+destination: a logged-in client of the zone reaches each allowed destination past this firewall through its
+pipes, and nothing else past it; what it sends to the firewall itself, inside an allowed network or not, and
+to its own segment's multicast, broadcast and link-local addresses - with a list, with any, with a listed
+network that holds them - is never decided by the plugin's rules: the owner's rules and core's decide it, as
+before the policy; nothing of anyone else's traffic, or of another interface's, is touched.
 
 A refused rule is logged with syslog() as the hook does at run time, so a run of this leaves a
 "hotspotpolicy: ..." line in the system log of the machine it runs on.
@@ -140,9 +141,10 @@ check('the hook calls by name only methods every OPNsense has', [m for m in name
 # --- what the registered rules do, by pf's way of choosing -----------------------------------------------------
 
 TABLE = {'<__captiveportal_zone_0>': {'192.0.2.150', '2001:db8:1::150'}}
-SELF = {'192.0.2.1', '192.0.2.129', '2001:db8:1::1', '2001:db8::1'}       # the firewall's own addresses
+SELF = {'192.0.2.1', '192.0.2.129', '2001:db8:1::1', '2001:db8::1'}       # the firewall's own unicast addresses
 NETS = {'lan': ['192.0.2.0/25', '2001:db8::/64'], 'opt1': ['192.0.2.128/25', '2001:db8:1::/64']}
 ALIASES = {'servers': ['198.51.100.200', '2001:db8:5::10']}
+BROADCAST = {'(igb1:broadcast)': {'192.0.2.127'}, '(igb2:broadcast)': {'192.0.2.255'}}    # pf's (device:broadcast)
 
 
 def inside(address, where):
@@ -154,26 +156,35 @@ def inside(address, where):
     return False
 
 
-def destination(rule, dst):
-    to = rule.get('to')
+def one(to, dst):
     if to in (None, 'any'):
-        hit = True
-    elif to == '(self)':
-        hit = dst in SELF
-    elif to in TABLE:
-        hit = dst in TABLE[to]
-    elif to in NETS:
-        hit = inside(dst, NETS[to])
-    elif to in ALIASES:
-        hit = dst in ALIASES[to]
-    else:
-        hit = inside(dst, [to])
+        return True
+    if to == '(self)':
+        return dst in SELF
+    if to in TABLE:
+        return dst in TABLE[to]
+    if to in NETS:
+        return inside(dst, NETS[to])
+    if to in ALIASES:
+        return dst in ALIASES[to]
+    if to in BROADCAST:
+        return dst in BROADCAST[to]
+    return inside(dst, [to])
+
+
+def destination(rule, dst):
+    """Whether a rule's destination takes dst: OPNsense writes a list as a rule an entry (Rule.php's reader()),
+    so a list takes what any entry takes."""
+    to = rule.get('to')
+    hit = any(one(t, dst) for t in to.split(',')) if to else True
     return hit != bool(rule.get('to_not'))
 
 
 def verdict(rules, interface, src, dst):
     """(what the plugin's rules decide - 'pass', 'block' or 'through' when no quick rule of theirs matches and the
-    rules after them decide -, the deciding rule)."""
+    rules after them decide -, the deciding rule). pf's way: a packet carries one tag, the last a matching rule
+    set; a match rule sets its tag and decides nothing; the first quick rule that matches decides, else the
+    last that matched."""
     family = 'inet6' if ':' in dst else 'inet'
     tag = None
     last = None
@@ -191,6 +202,8 @@ def verdict(rules, interface, src, dst):
             continue
         if rule.get('tag'):
             tag = rule['tag']           # sticky, whether or not this rule decides
+        if rule.get('type') == 'match':
+            continue
         last = rule
         if rule.get('quick'):
             return rule['type'], rule
@@ -228,6 +241,20 @@ check('any: a logged-in client reaches past the firewall, IPv4 and IPv6', [verdi
       ((CLIENT, '198.51.100.150'), (CLIENT6, '2001:db8:9::9'))], ['pass', 'pass'])
 check('any: what it sends to the firewall itself is not the plugin\'s to decide', [verdict(anyrules, 'opt1', s, d) for s, d in
       ((CLIENT, '192.0.2.129'), (CLIENT6, '2001:db8:1::1'))], [('through', None), ('through', None)])
+
+# the zone's own segment - what the firewall's own services receive there (an mDNS repeater, a UDP broadcast
+# relay, miniupnpd's SSDP, an IGMP proxy) - is never past it: the owner's rules decide it, with a list, with any,
+# and with a listed network that holds it
+SEGMENT = (('mDNS', CLIENT, '224.0.0.251'), ('SSDP', CLIENT, '239.255.255.250'), ('IGMP', CLIENT, '224.0.0.22'),
+           ('the limited broadcast', CLIENT, '255.255.255.255'), ('the zone\'s subnet broadcast', CLIENT, '192.0.2.255'),
+           ('an IPv4 link-local address', CLIENT, '169.254.1.1'), ('mDNS over IPv6', CLIENT6, 'ff02::fb'),
+           ('an IPv6 link-local address', CLIENT6, 'fe80::9'))
+wide = [c[1][1] for c in hook(conf=config(destinations='224.0.0.0/4,ff00::/8,198.51.100.0/25'))['calls']]
+for what, rules in (('a list', built), ('any', anyrules), ('a list naming 224.0.0.0/4 and ff00::/8', wide)):
+    check('%s: a logged-in client\'s multicast, broadcast and link-local packets not the plugin\'s to decide' % what,
+          [(name, verdict(rules, 'opt1', s, d)) for name, s, d in SEGMENT], [(name, ('through', None)) for name, _s, _d in SEGMENT])
+check('a list naming 224.0.0.0/4 and ff00::/8: the rest of it still passed, anything else past the firewall blocked',
+      [verdict(wide, 'opt1', CLIENT, d)[0] for d in ('198.51.100.7', '198.51.100.150')], ['pass', 'block'])
 
 print('%d of %d checks failed' % (failures, checks) if failures else '%d checks passed' % checks)
 sys.exit(1 if failures else 0)

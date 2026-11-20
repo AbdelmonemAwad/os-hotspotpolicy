@@ -20,7 +20,7 @@
         <type>select_multiple</type>
         <style>tokenize</style>
         <allownew>true</allownew>
-        <help>Where the zone's logged-in clients may go past this firewall, decided before your own firewall rules: addresses, networks, interfaces' networks (lan, opt1), aliases, or any - everywhere past this firewall, your other networks too. Every other destination past it is blocked. What they reach on the firewall itself - its web GUI, its DNS, the portal's pages - stays as your own rules and the portal's make it: a policy never opens the firewall, whatever a network or an alias listed here holds.</help>
+        <help>Where the zone's logged-in clients may go past this firewall, decided before your own firewall rules: addresses, networks, interfaces' networks (lan, opt1), aliases, or any - everywhere past this firewall, your other networks too. Every other destination past it is blocked. What they reach on the firewall itself - its web GUI, its DNS, the portal's pages - and what they send to their own segment's multicast, broadcast and link-local addresses (mDNS, SSDP and the like) stay as your own rules and the portal's make them: a policy never decides them, whatever a network or an alias listed here holds. An alias listed here that can no longer be found - renamed or deleted in Firewall: Aliases - is left out, and the policy's row says so; a policy left with no destination closes its zone.</help>
     </field>
     <field>
         <id>policy.download</id>

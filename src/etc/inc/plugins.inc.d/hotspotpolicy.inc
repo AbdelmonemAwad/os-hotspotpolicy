@@ -10,8 +10,9 @@
  * which order and why, is library OPNsense\HotspotPolicy\Rules: for each zone with a policy, at priority
  * 1000 - after the portal's own rules and before every rule of the owner's - the destinations its
  * logged-in clients may reach past this firewall, at their limits per client, and a block of the rest.
- * The firewall itself is never opened by a policy: what the zone's clients reach on it stays with the
- * rules that decide it without the plugin.
+ * The firewall itself and the zone's own segment are never decided by a policy: what the zone's clients
+ * send to the firewall's addresses, and to their segment's multicast, broadcast and link-local ones, stays
+ * with the rules that decide it without the plugin.
  *
  * Registered only while the plugin is on. The pipes the rules name are the ones Apply wrote into the
  * Traffic Shaper's model (scripts/hotspotpolicy/apply.php): a pipe that is not there, or switched off, is
