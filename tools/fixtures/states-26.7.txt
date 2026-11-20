@@ -1,0 +1,47 @@
+all tcp 198.51.100.7:443 <- 192.0.2.150:50100       ESTABLISHED:ESTABLISHED
+   [976229318 + 65536] wscale 7  [486608353 + 64640] wscale 8
+   age 00:05:12, expires in 23:59:56, 2739:375 pkts, 4109859:15013 bytes, rule 41, rlabel hsp-0-0123456789ab
+   id: 2ef2fe6a00000001 creatorid: 44128282
+   origif: igb2
+all tcp 198.51.100.1:61000 (192.0.2.150:50100) -> 198.51.100.7:443       ESTABLISHED:ESTABLISHED
+   [976229318 + 65536] wscale 7  [486608353 + 64640] wscale 8
+   age 00:05:12, expires in 23:59:56, 2739:375 pkts, 4109859:15013 bytes, rule 108, rlabel 27a06fcfb381bfe16761574956bd6c9f, allow-opts
+   id: 2ef2fe6a00000002 creatorid: 44128282 gateway: 198.51.100.254@igb0
+   origif: igb0
+all tcp 198.51.100.200:443 <- 192.0.2.151:50200       ESTABLISHED:ESTABLISHED
+   [976229318 + 65536] wscale 7  [486608353 + 64640] wscale 8
+   age 00:01:02, expires in 23:59:56, 100:80 pkts, 90000:7000 bytes, rule 42, rlabel hsp-0-aaaaaaaaaaaa
+   id: 2ef2fe6a00000003 creatorid: 44128282
+   origif: igb2
+all udp 192.0.2.129:53 <- 192.0.2.150:63920       MULTIPLE:MULTIPLE
+   age 00:00:36, expires in 00:00:33, 2:2 pkts, 120:300 bytes, rule 7, rlabel 8264478f65d549aa8cf53427ce14d0eb
+   id: 2ef2fe6a00000004 creatorid: 44128282
+   origif: igb2
+all tcp 198.51.100.9:80 <- 192.0.2.151:50300       ESTABLISHED:ESTABLISHED
+   [1530500848 + 43136] wscale 7  [321436450 + 65792] wscale 7
+   age 00:30:00, expires in 23:59:59, 300:420 pkts, 25000:600000 bytes, rule 130, rlabel 16070f87-a9eb-46b8-a445-13067df59479
+   id: 2ef2fe6a00000005 creatorid: 44128282
+   origif: igb2
+all udp 255.255.255.255:67 <- 192.0.2.150:68       NO_TRAFFIC:SINGLE
+   age 00:00:05, expires in 00:00:55, 1:0 pkts, 328:0 bytes, rule 3, rlabel 5c2b2a3f6e7d8c9b0a1f2e3d4c5b6a79
+   id: 2ef2fe6a00000006 creatorid: 44128282
+   origif: igb2
+all tcp 2001:db8:5::10[443] <- 2001:db8:1::150[50400]       ESTABLISHED:ESTABLISHED
+   [976229318 + 65536] wscale 7  [486608353 + 64640] wscale 8
+   age 00:02:00, expires in 23:59:56, 50:40 pkts, 70000:3000 bytes, rule 44, rlabel hsp-0-bbbbbbbbbbbb
+   id: 2ef2fe6a00000007 creatorid: 44128282
+   origif: igb2
+all tcp 198.51.100.9:80 <- 192.0.2.160:50500       ESTABLISHED:ESTABLISHED
+   [1530500848 + 43136] wscale 7  [321436450 + 65792] wscale 7
+   age 00:10:00, expires in 23:59:59, 30:42 pkts, 2500:60000 bytes, rule 130, rlabel 16070f87-a9eb-46b8-a445-13067df59479
+   id: 2ef2fe6a00000008 creatorid: 44128282
+   origif: igb2
+all tcp 192.0.2.129:443 <- 192.0.2.151:50600       ESTABLISHED:ESTABLISHED
+   [1530500848 + 43136] wscale 7  [321436450 + 65792] wscale 7
+   age 00:10:00, expires in 23:59:59, 30:42 pkts, 2500:60000 bytes, rule 133, rlabel 4c0b8b1e2c3d4e5f6a7b8c9d0e1f2a3b
+   id: 2ef2fe6a00000009 creatorid: 44128282
+   origif: igb2
+all udp 224.0.0.251:5353 <- 192.0.2.151:5353       NO_TRAFFIC:SINGLE
+   age 00:00:05, expires in 00:00:55, 1:0 pkts, 80:0 bytes, rule 133, rlabel 4c0b8b1e2c3d4e5f6a7b8c9d0e1f2a3b
+   id: 2ef2fe6a0000000a creatorid: 44128282
+   origif: igb2

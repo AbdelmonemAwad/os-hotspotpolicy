@@ -1,0 +1,490 @@
+#!/usr/local/bin/python3
+#-
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+#
+"""The cut at Apply (settled point nq9): the connections a changed policy no longer allows, cut once the
+filter reload has put its rules in pf - a client meets its zone's policy only.
+
+pf decides a connection at its first packet: a rule changed after that leaves it as it was, through the
+pipes it had or none, to a destination taken off the list. Every pass the plugin registers carries a
+label made from its zone, destination, family, pipes and tag (library OPNsense\\HotspotPolicy\\Rules), and a
+state keeps its rule's label ("rlabel" in `pfctl -vvs state`, OPNsense 26.7), so what this cuts is:
+
+  - every connection one of the plugin's passes made whose label no rule has now - a destination taken
+    off, a limit set, changed from one pipe to another or taken off, another tag, a policy or the plugin
+    turned off;
+  - and, for a zone whose rules changed since the last cut, every connection of its logged-in clients past
+    this firewall that its rules now did not make - one opened under the owner's rules before the zone had
+    a policy, or while the plugin was off. Never one to the firewall itself, nor to a multicast, broadcast or
+    link-local address: those are not past it.
+
+With os-xgs-npu installed, as os-quota and os-blocklists cut: on the coprocessor first, by os-xgs-npu's own
+hwdrop.py (loaded from its installed place, 5 s in a thread of its own, after which the pf cut goes on
+whatever it is doing) - every connection both of whose ends are a cut state's, dropped there at once, with
+XGS: Settings' "Cut in hardware" on (hwdrop asks it itself); then the pf states, by label for the plugin's
+own and by id for the others; then the same connections handed back to the host (hwdrop's release): a
+connection dropped on the coprocessor stays dropped there while its sender goes on sending, and handed back
+pf decides its frames again as a new connection's - blocked, or let in under the rules as they are now.
+Each driver also takes a connection out of hardware once pf no longer holds it.
+
+The filter reload returns before pf may hold the new rules - os-quota's lab found the old ones there still
+(2026-11-20) - so this first looks for the expected labels in `pfctl -sr`, a second at a time, LOOKS times
+at most, and cuts all the same if they do not come, saying so.
+
+    cut.py          after Apply's filter reload: apply.json says what the rules will be
+    cut.py --all    the plugin's removal: every connection one of its passes made
+
+One JSON answer, exit 0, always; one line in the system log for what was cut.
+"""
+
+import importlib.util
+import ipaddress
+import json
+import os
+import re
+import subprocess
+import sys
+import syslog
+import threading
+import time
+
+STATE = os.environ.get('HOTSPOTPOLICY_STATE', '/var/db/os-hotspotpolicy')
+PFCTL = os.environ.get('HOTSPOTPOLICY_PFCTL', '/sbin/pfctl')
+IFCONFIG = os.environ.get('HOTSPOTPOLICY_IFCONFIG', '/sbin/ifconfig')
+HWDROP = os.environ.get('HOTSPOTPOLICY_HWDROP', '/usr/local/opnsense/scripts/xgs/hwdrop.py')
+SLEEP = float(os.environ.get('HOTSPOTPOLICY_SLEEP', '1'))
+LOOKS = 15                  # looks at pf's rules after the reload, a second apart
+HW_DEADLINE = float(os.environ.get('HOTSPOTPOLICY_HW_DEADLINE', '5'))   # seconds a hardware step may take
+KILL_DEADLINE = 60          # seconds of state kills by id; what is left then ends on its own
+UNKNOWN = 'unknown'
+
+PASS_LABEL = re.compile(r'^hsp-([0-9]{1,2})-[0-9a-f]{12}$')
+LOADED = re.compile(r'label "(hsp-([0-9]{1,2})-[0-9a-f]{12})"')
+RLABEL = re.compile(r', rlabel ([^,\s]+)')
+STATE_ID = re.compile(r'^\s+id: ([0-9a-fA-F]+) creatorid: ([0-9a-fA-F]+)')
+ENDPOINT_V6 = re.compile(r'^([0-9a-fA-F:.]+)\[(\d+)\]$')
+_left = []                  # hardware steps left at their deadline, while they still run
+
+
+def run(args, timeout=120):
+    """(exit status, output) of a command; never raises."""
+    try:
+        done = subprocess.run(args, capture_output=True, text=True, errors='replace', timeout=timeout)
+    except (OSError, subprocess.SubprocessError) as error:
+        return 1, str(error)
+    return done.returncode, (done.stdout or '') + (done.stderr or '')
+
+
+def load(path, default):
+    try:
+        with open(path, encoding='utf-8') as handle:
+            data = json.load(handle)
+        return data if isinstance(data, dict) else default
+    except (OSError, ValueError):
+        return default
+
+
+def save(path, data):
+    try:
+        os.makedirs(os.path.dirname(path), mode=0o750, exist_ok=True)
+        with open(path + '.new', 'w', encoding='utf-8') as handle:
+            json.dump(data, handle)
+            handle.write('\n')
+        os.replace(path + '.new', path)
+        return True
+    except OSError:
+        return False
+
+
+def labels_by_zone(data):
+    """{zone id: set of pass labels} out of apply.json's or state.json's {zone: [labels]}."""
+    out = {}
+    for zone, labels in (data or {}).items():
+        if isinstance(labels, list):
+            out[str(zone)] = {l for l in labels if isinstance(l, str) and PASS_LABEL.match(l)}
+    return out
+
+
+def loaded():
+    """{zone id: set of the plugin's pass labels} pf holds now, or None when its rules cannot be read."""
+    status, out = run([PFCTL, '-sr'])
+    if status != 0:
+        return None
+    found = {}
+    for label, zone in LOADED.findall(out):
+        found.setdefault(zone, set()).add(label)
+    return found
+
+
+# --- pf's states ---------------------------------------------------------------------------------------------
+
+def address(end):
+    """The address of an end as pf writes it: 'a.b.c.d:port', 'a.b.c.d', 'x::y[port]' or 'x::y'."""
+    end = end.strip('()')
+    if '[' in end:
+        return end.split('[', 1)[0].lower()
+    if end.count(':') == 1:
+        return end.split(':', 1)[0]
+    return end.lower()
+
+
+def endpoint(token):
+    """(address, port) of an end, as os-xgs-npu's hwdrop compares them; None for no end."""
+    token = token.strip('()')
+    m = ENDPOINT_V6.match(token)
+    if m:
+        addr, port = m.group(1), m.group(2)
+    elif token.count(':') == 1 and '.' in token:
+        addr, port = token.split(':', 1)
+    else:
+        return None
+    try:
+        return str(ipaddress.ip_address(addr)), int(port)
+    except ValueError:
+        return None
+
+
+def header(line):
+    """(protocol, initiator end, responder end, every (address, port) on the line) of a state's first line,
+    or None - os-quota's reading of `pfctl -vvs state` (pf_print_state.c, FreeBSD 15.1). On a "<-" line, a
+    state made by a packet coming in, the bare ends are the stack's side and the second made it; on a "->"
+    line the stack's side is the end in brackets where there is one, and the first made it."""
+    words = line.split()
+    if len(words) < 6:
+        return None
+    for arrow in range(3, len(words) - 2):
+        if words[arrow] in ('->', '<-'):
+            break
+    else:
+        return None
+    left, right = words[2:arrow], words[arrow + 1:-1]
+    if not 1 <= len(left) <= 2 or not 1 <= len(right) <= 2:
+        return None
+    out = words[arrow] == '->'
+
+    def stack(side):
+        if out and len(side) == 2:
+            return side[1].strip('()')
+        return side[0]
+
+    a, b = stack(left), stack(right)
+    initiator, responder = (a, b) if out else (b, a)
+    ends = {e for e in (endpoint(w) for w in left + right) if e}
+    return words[1], initiator, responder, ends
+
+
+def states(text):
+    """{connection key: {'proto', 'initiator', 'responder', 'ends', 'ids', 'labels'}}: a routed connection has
+    a state on each interface it crosses, grouped by its protocol and stack-side ends, the same on all."""
+    found = {}
+    cur = None
+    for line in (text or '').splitlines():
+        if not line:
+            continue
+        if not line[0].isspace():
+            head = header(line)
+            cur = None
+            if head is None:
+                continue
+            proto, ini, res, ends = head
+            key = '%s %s %s' % (proto, ini, res)
+            cur = found.setdefault(key, {'proto': proto, 'initiator': address(ini), 'responder': address(res),
+                                         'ends': set(), 'ids': [], 'labels': set()})
+            cur['ends'] |= ends
+            continue
+        if cur is None:
+            continue
+        label = RLABEL.search(line)
+        if label:
+            cur['labels'].add(label.group(1))
+            continue
+        ident = STATE_ID.match(line)
+        if ident:
+            cur['ids'].append('%s/%s' % (ident.group(1).lower(), ident.group(2).lower()))
+    return found
+
+
+def own_addresses():
+    """The firewall's own addresses, as `ifconfig -a` lists them (CARP's among them); None when unread."""
+    status, out = run([IFCONFIG, '-a'])
+    if status != 0:
+        return None
+    found = set()
+    for words in (line.split() for line in out.splitlines()):
+        if len(words) >= 2 and words[0] in ('inet', 'inet6'):
+            try:
+                found.add(str(ipaddress.ip_address(words[1].split('%', 1)[0])))
+            except ValueError:
+                continue
+    return found
+
+
+def past_this_firewall(responder, own):
+    """Whether a connection's far end is past the firewall: not one of its own addresses, nor a multicast,
+    broadcast, link-local or unspecified one."""
+    try:
+        ip = ipaddress.ip_address(responder)
+    except ValueError:
+        return False
+    if str(ip) in own or ip.is_multicast or ip.is_link_local or ip.is_unspecified or ip.is_loopback:
+        return False
+    return not (ip.version == 4 and int(ip) == 0xffffffff)
+
+
+def zone_clients(zone):
+    """What the portal's table of a zone's logged-in clients holds, or None when it cannot be read."""
+    status, out = run([PFCTL, '-t', '__captiveportal_zone_%s' % zone, '-T', 'show'])
+    if status != 0:
+        return None
+    found = set()
+    for line in out.splitlines():
+        try:
+            found.add(str(ipaddress.ip_address(line.strip())))
+        except ValueError:
+            continue
+    return found
+
+
+# --- the hardware, through os-xgs-npu (os-quota's enforce.py, os-blocklists' cut.py pattern) ---------------
+
+def hwdrop(path, say):
+    """os-xgs-npu's hwdrop module from its installed place, not copied; None when it is not there or does not
+    load. The module search path is put back as it was: hwdrop puts its own folder first to import flows.py."""
+    if not path or not os.path.isfile(path):
+        return None
+    saved = list(sys.path)
+    try:
+        spec = importlib.util.spec_from_file_location('xgs_hwdrop', path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    except Exception as error:
+        say('os-xgs-npu\'s hwdrop.py could not be loaded, nothing done in hardware: %s' % error)
+        return None
+    finally:
+        sys.path[:] = saved
+
+
+class HardwareLate(Exception):
+    """A hardware step's time is up."""
+
+
+class HardwareBusy(HardwareLate):
+    """A hardware step left at its deadline still runs: none is started beside it."""
+
+
+class Until:
+    """A collection whose `in` test is `inner`'s until `stop` is set, and raises HardwareLate after: hwdrop
+    asks it for each end of each connection of the flow table, so a step left at its deadline writes no
+    verdict after it and ends at its next connection."""
+
+    def __init__(self, inner, stop):
+        self.inner, self.stop = inner, stop
+
+    def __contains__(self, item):
+        if self.stop.is_set():
+            raise HardwareLate()
+        return item in self.inner
+
+    def __iter__(self):
+        return iter(self.inner)
+
+    def __len__(self):
+        return len(self.inner)
+
+
+def within(seconds, what):
+    """what(stop) in a thread of its own, waited for `seconds` and no longer: its result; HardwareLate at the
+    deadline, `stop` set for it; RuntimeError with the text of what it raised. No signal and no timer."""
+    _left[:] = [t for t in _left if t.is_alive()]
+    if _left:
+        raise HardwareBusy()
+    stop = threading.Event()
+    done = {}
+
+    def step():
+        try:
+            done['value'] = what(stop)
+        except HardwareLate:
+            pass
+        except Exception as error:
+            done['error'] = '%s: %s' % (type(error).__name__, error)
+
+    worker = threading.Thread(target=step, name='hotspotpolicy-hwdrop', daemon=True)
+    worker.start()
+    worker.join(seconds)
+    if worker.is_alive():
+        stop.set()
+        _left.append(worker)
+        raise HardwareLate()
+    if 'error' in done:
+        raise RuntimeError(done['error'])
+    return done.get('value')
+
+
+def hardware(hw, what, groups, say):
+    """One hardware step over the cut connections' ends: 'drop' or 'release'. How many connections it did;
+    UNKNOWN when left at its deadline or failed; None without the step."""
+    if hw is None or not groups:
+        return None
+    try:
+        if what == 'drop':
+            return int(within(HW_DEADLINE, lambda stop: hw.drop_ends([(p, Until(e, stop)) for p, e in groups])) or 0)
+        if hasattr(hw, 'release'):
+            def both(stop):
+                ends = [(p, Until(e, stop)) for p, e in groups]
+
+                def match(f):
+                    a = (hw.address(f.get('src', '')), f.get('sport'))
+                    b = (hw.address(f.get('dst', '')), f.get('dport'))
+                    proto = (f.get('protocol') or '').lower()
+                    return any(a in e and b in e and (not proto or proto == p) for p, e in ends)
+                return hw.release(match)
+            return int(within(HW_DEADLINE, both) or 0)
+        if hasattr(hw, 'release_addresses'):
+            addresses = {a for _p, e in groups for a, _port in e}
+            return int(within(HW_DEADLINE, lambda stop: hw.release_addresses(Until(addresses, stop))) or 0)
+        return None
+    except HardwareBusy:
+        say('the %s in hardware: a step left at its deadline still runs, none started beside it' % what)
+    except HardwareLate:
+        say('the %s in hardware took more than %g s and was left there' % (what, HW_DEADLINE))
+    except Exception as error:
+        say('the %s in hardware failed: %s' % (what, error))
+    return UNKNOWN
+
+
+# --- the cut -------------------------------------------------------------------------------------------------
+
+def cut(everything=False, now=time.time):
+    notes = []
+    say = notes.append
+    plan = {} if everything else load(os.path.join(STATE, 'apply.json'), None)
+    if plan is None:
+        return {'status': 'failed', 'errors': ['apply.json is not there: Apply did not run its first step'], 'cut': 0}
+    kept = load(os.path.join(STATE, 'state.json'), {})
+    expected = labels_by_zone(plan.get('expected'))
+    applied = labels_by_zone(kept.get('applied')) if 'applied' in kept else None
+    before = labels_by_zone(plan.get('before'))
+    every = set().union(*expected.values()) if expected else set()
+
+    # pf holds the new rules only some time after the reload returns
+    looks = 0
+    held = loaded()
+    while not everything and looks < LOOKS and held is not None and held != {z: l for z, l in expected.items() if l}:
+        time.sleep(SLEEP)
+        looks += 1
+        held = loaded()
+    settled = everything or held == {z: l for z, l in expected.items() if l}
+    if not settled:
+        say('pf did not hold the rules Apply expects after %d looks: the cut goes by what Apply wrote' % looks)
+
+    status, text = run([PFCTL, '-vvs', 'state'])
+    if status != 0:
+        return {'status': 'failed', 'errors': ['pf\'s states could not be read: nothing was cut'], 'cut': 0,
+                'waited': looks, 'settled': settled}
+    connections = states(text)
+
+    # the plugin's own connections whose label no rule has now
+    stale_labels = set()
+    cutting = {}
+    for key, conn in connections.items():
+        ours = {l for l in conn['labels'] if PASS_LABEL.match(l)}
+        if ours and not ours & every:
+            stale_labels |= ours
+            cutting[key] = conn
+    # the fallback for states the reading did not name: labels pf held before, or at the last cut, gone now
+    for labels in list(before.values()) + list((applied or {}).values()):
+        stale_labels |= labels - every
+
+    # each zone whose rules changed since the last cut: its clients' connections past the firewall that its
+    # rules now did not make
+    changed = [] if everything else sorted(z for z, l in expected.items() if l and (applied is None or applied.get(z) != l))
+    own = own_addresses() if changed else set()
+    if changed and own is None:
+        say('the firewall\'s own addresses could not be read: only the plugin\'s own connections were cut')
+        changed = []
+    wide = 0
+    for zone in changed:
+        clients = zone_clients(zone)
+        if clients is None:
+            say('the table of zone %s could not be read: its clients\' other connections were not cut' % zone)
+            continue
+        for key, conn in connections.items():
+            if key in cutting or conn['initiator'] not in clients or conn['labels'] & expected[zone]:
+                continue
+            if past_this_firewall(conn['responder'], own):
+                cutting[key] = conn
+                wide += 1
+
+    hw = hwdrop(HWDROP, say) if cutting else None
+    groups = [(conn['proto'].lower(), conn['ends']) for conn in cutting.values() if conn['ends']]
+    dropped = hardware(hw, 'drop', groups, say)
+
+    # the plugin's own by their label, a call each: every state its passes made, read here or not; the
+    # others by id. A connection's state on another interface - its way out, made by another rule - is
+    # left to end on its own: without the state its pass made, nothing of it comes in again.
+    killed = 0
+    for label in sorted(stale_labels):
+        code, said = run([PFCTL, '-k', 'label', '-k', label], timeout=30)
+        m = re.search(r'killed (\d+) states', said)
+        if code == 0 and m:
+            killed += int(m.group(1))
+    until = now() + KILL_DEADLINE
+    left = 0
+    for conn in cutting.values():
+        if conn['labels'] & stale_labels:
+            continue
+        for ident in conn['ids']:
+            if now() >= until:
+                left += 1
+                continue
+            code, said = run([PFCTL, '-k', 'id', '-k', ident], timeout=30)
+            m = re.search(r'killed (\d+) states', said)
+            if code == 0 and m:
+                killed += int(m.group(1))
+    if left:
+        say('%d states were not killed within %d s: their connections end on their own' % (left, KILL_DEADLINE))
+    released = hardware(hw, 'release', groups, say)
+
+    if not everything:
+        if not save(os.path.join(STATE, 'state.json'), {'applied': {z: sorted(l) for z, l in expected.items()},
+                                                          'at': int(now()), 'cut': len(cutting)}):
+            say('state.json could not be written: the next Apply cuts each zone\'s other connections again')
+    result = {'status': 'ok', 'cut': len(cutting), 'zone_wide': wide, 'states': killed, 'dropped': dropped,
+              'released': released, 'zones': changed, 'waited': looks, 'settled': settled, 'notes': notes}
+    return result
+
+
+def line(result):
+    text = 'Apply cut %d connection%s' % (result['cut'], '' if result['cut'] == 1 else 's')
+    if result.get('zone_wide'):
+        text += ' (%d of them opened before their zone\'s rules changed)' % result['zone_wide']
+    if result.get('dropped') not in (None, 0):
+        text += ', %s dropped in hardware first' % result['dropped']
+    if result.get('released') not in (None, 0):
+        text += ', %s handed back to the host' % result['released']
+    return text
+
+
+def main(argv):
+    everything = '--all' in argv[1:]
+    try:
+        result = cut(everything)
+    except Exception as error:      # a cut never fails its caller: it says what it could not do
+        result = {'status': 'failed', 'errors': ['the cut stopped: %s: %s' % (type(error).__name__, error)], 'cut': 0}
+    try:
+        syslog.openlog('hotspotpolicy', 0, syslog.LOG_USER)
+        if result.get('status') == 'ok' and (result['cut'] or result.get('notes')):
+            syslog.syslog(syslog.LOG_NOTICE, line(result))
+        for message in result.get('notes', []) + result.get('errors', []):
+            syslog.syslog(syslog.LOG_NOTICE, message)
+    except OSError:
+        pass
+    print(json.dumps(result, default=sorted))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))

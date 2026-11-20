@@ -1,0 +1,19 @@
+igb0: flags=1008843<UP,BROADCAST,RUNNING,SIMPLEX,MULTICAST,LOWER_UP> metric 0 mtu 1500
+	description: WAN (wan)
+	inet 198.51.100.1 netmask 0xffffff00 broadcast 198.51.100.255
+	inet6 fe80::1%igb0 prefixlen 64 scopeid 0x1
+	media: Ethernet autoselect (1000baseT <full-duplex>)
+	status: active
+igb1: flags=1008843<UP,BROADCAST,RUNNING,SIMPLEX,MULTICAST,LOWER_UP> metric 0 mtu 1500
+	description: LAN (lan)
+	inet 192.0.2.1 netmask 0xffffff80 broadcast 192.0.2.127
+	inet6 2001:db8::1 prefixlen 64
+	status: active
+igb2: flags=1008843<UP,BROADCAST,RUNNING,SIMPLEX,MULTICAST,LOWER_UP> metric 0 mtu 1500
+	description: Guests (opt1)
+	inet 192.0.2.129 netmask 0xffffff80 broadcast 192.0.2.255
+	inet6 2001:db8:1::1 prefixlen 64
+	status: active
+lo0: flags=1008049<UP,LOOPBACK,RUNNING,MULTICAST,LOWER_UP> metric 0 mtu 16384
+	inet 127.0.0.1 netmask 0xff000000
+	inet6 ::1 prefixlen 128
