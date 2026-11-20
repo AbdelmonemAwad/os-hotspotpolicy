@@ -3,7 +3,8 @@
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
 """The firewall hook in src/etc/inc/plugins.inc.d/hotspotpolicy.inc against the rule-registering object of
 every OPNsense it runs on, with PHP and no OPNsense - os-quota's harness: 26.7 to 26.7.2, 26.7.3 to 26.7.8
-and 27.1 each name their methods differently, and registerFilterRule() is in all of them.
+and 27.1 as 26.7.8 announces it (27.1 is not out) each name their methods differently, and
+registerFilterRule() is in all of them.
 
 What is checked: while the plugin is on, every rule library OPNsense\\HotspotPolicy\\Rules builds is
 registered, in its order and at its priority, through registerFilterRule() alone; nothing while it is off or
@@ -35,7 +36,8 @@ HOOK = os.path.join(ROOT, 'src', 'etc', 'inc', 'plugins.inc.d', 'hotspotpolicy.i
 LIBRARY = os.path.join(ROOT, 'src', 'opnsense', 'mvc', 'app', 'library', 'OPNsense', 'HotspotPolicy', 'Rules.php')
 
 # What OPNsense\Firewall\Plugin offers for registering rules, by release (os-quota's reading of opnsense/core's
-# Plugin.php at 26.7, 26.7.3 and 26.7.8; 27.1 is 26.7.8 without its "backwards glue to be removed in 27.1").
+# Plugin.php at 26.7, 26.7.3 and 26.7.8; 27.1, not out yet, as 26.7.8 announces it: without its "backwards glue to
+# be removed in 27.1").
 CORE_26_7 = ['registerAnchor', 'registerFilterRule', 'registerForwardRule', 'registerDNatRule',
              'registerSNatRule', 'registerNptRule', 'registerTable']
 CORE_26_7_3 = CORE_26_7 + ['registerDestinationNatRule', 'registerStaticNatRule', 'registerSourceNatRule']
@@ -114,7 +116,7 @@ if shutil.which('php') is None:
     print('FAIL php is not installed, so the firewall hook cannot be checked')
     sys.exit(1)
 
-for release, methods in (('26.7', CORE_26_7), ('26.7.3 to 26.7.8', CORE_26_7_3), ('27.1', CORE_27_1)):
+for release, methods in (('26.7', CORE_26_7), ('26.7.3 to 26.7.8', CORE_26_7_3), ('27.1 as 26.7.8 announces it', CORE_27_1)):
     got = hook(methods)
     ok = isinstance(got, dict)
     check('OPNsense %s: every rule the library builds registered, in order, at its priority' % release,

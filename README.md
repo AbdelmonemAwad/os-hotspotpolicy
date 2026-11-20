@@ -17,10 +17,6 @@
 
 One policy for each captive portal zone, set on one page: the destinations its logged-in clients may reach past this firewall, and how fast each of them may download and upload.
 
-> ~~**Planned - nothing here runs yet.** This repository was opened on 2026-11-16 to hold
-> Hotspot Policy as a plugin of its own. No code has been written or moved into it, and there is no
-> release.~~
->
 > **Written, not released (2026-11-20).** The first part is here: each zone's allowed destinations and
 > its limits per client. Inspection is a later part. Off by default. It has not run on an appliance
 > yet: what was run is under [What is tested](#what-is-tested), and **upload limits are not measured
@@ -63,11 +59,11 @@ destination a *pass* that takes only what carries its mark and goes past the fir
 the zone's pipes, and one quick block of what is still marked past the firewall. `any` is a pass per family
 for what is marked past the firewall, and no block. What goes to the firewall itself, or to the zone's own
 segment, matches no quick rule of the plugin's and falls through to the rules that decided it before. Each
-rule names the
-plugin's page (`#ref`), so Firewall: Rules' lookup opens it. A zone with **Disable firewall rules** set gets
-nothing - the portal registers none of its own then, and the plugin's would stand alone - nor a zone that is
-off or gone, nor a second policy for a zone. A policy none of whose destinations can be named any more (an
-alias taken away) closes its zone: the block alone, said on the page.
+rule names the plugin's page (`#ref`), so Firewall: Rules' lookup opens it. A zone with **Disable firewall
+rules** set gets nothing - the portal registers none of its own then, and the plugin's would stand alone -
+nor a zone that is off or gone, nor a second policy for a zone. A policy none of whose destinations can be
+named any more (an alias renamed or taken away) closes its zone: the block alone, said on the page. The
+firewall's own address typed as a destination - an interface's, a virtual IP - is refused, as `lanip` is.
 
 **The limits** are pipes in the Traffic Shaper's model, which Apply makes through its model as its own page's
 Add does: numbered from 10000 by its `newPipeNumber()`, masked per client - the download's by the
@@ -96,20 +92,20 @@ pipes and tag, and Apply cuts every connection one of the plugin's passes made w
 now (a destination taken off, a limit set, changed or taken off, another tag, a policy or the plugin off)
 and, in a zone whose rules changed, every connection of its clients past this firewall that its rules did
 not make (one opened under the owner's rules before the zone had a policy). Never one to the firewall
-itself, to a broadcast, multicast or link-local address. A
-connection is cut on every interface it crosses: the state the plugin's pass made and its way out, by label
-with pfctl's `-M`, then pf's states read again and whatever is left of a connection being cut killed by its
-id. A connection left its way out would come back at once if it is UDP (QUIC among it): the far end's next
-packet would make a new state on the zone's interface through OPNsense's own outbound pass, past the policy,
-its pipes and its tag. It first waits for pf to hold the new rules - the filter reload returns before pf
-may - a second at a time, 15 times at most; if they do not come (a filter reload that failed), it cuts the
-connections of the plugin's rules that are gone and leaves each changed zone's others for the next Apply,
-as the old rules would make them again.
+itself, to a broadcast, multicast or link-local address. A connection is cut on every interface it crosses:
+the state the plugin's pass made and its way out, by label with pfctl's `-M`, then pf's states read again
+and whatever is left of a connection being cut killed by its id. A connection left its way out would come
+back at once if it is UDP (QUIC among it): the far end's next packet would make a new state on the zone's
+interface through OPNsense's own outbound pass, past the policy, its pipes and its tag. It first waits for
+pf to hold the new rules - the filter reload returns before pf may - a second at a time, 15 times at most;
+if they do not come (a filter reload that failed), it cuts the connections of the plugin's rules that are
+gone and leaves each changed zone's others for the next Apply, as the old rules would make them again.
 
 **Removal** leaves the configuration as it was before the plugin: switched off, the filter reloaded without
 its rules, every connection its rules made cut, its pipes taken out of the Traffic Shaper's model and of
 dummynet - one the owner's own rules name is left - and its own section of config.xml, its policies with it.
-Not at an upgrade.
+Not at an upgrade. XGS: Settings is not touched: a tag named there for this plugin stays until the owner
+clears it.
 
 ## On an XGS appliance
 
@@ -122,8 +118,8 @@ the connection in hardware by its tenth second.
 
 So a pass with a pipe sets a pf tag - `hotspot_limit` by default, Settings' *Tag of limited connections*,
 written quoted so that any name the setting takes loads, a word pfctl reads as one of its keywords (`limit`,
-`queue`, `state`) among them - and the page asks the owner to name it in **XGS: Settings, Never offloaded by a rule's tag**: os-xgs-npu then
-keeps every connection that carries it with the host. With the tag named, phase 0's download kept to its
+`queue`, `state`) among them - and the page asks the owner to name it in **XGS: Settings, Never offloaded by
+a rule's tag**: os-xgs-npu then keeps every connection that carries it with the host. With the tag named, phase 0's download kept to its
 pipe - **19.4 of 20 Mbit/s**, and no flow of it in hardware. The plugin never changes XGS: Settings itself;
 its page says, in a fifth card and a line, whether the tag is named there. Without os-xgs-npu pf alone
 carries the traffic, and the page says so. A pass without a limit sets no tag: those connections go to

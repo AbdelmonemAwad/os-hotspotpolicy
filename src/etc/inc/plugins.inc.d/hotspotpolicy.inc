@@ -39,7 +39,9 @@ function hotspotpolicy_firewall($fw)
         if (!$in['enabled']) {
             return $fw;
         }
-        // every rule built before the first is registered, so a policy is in whole or not at all
+        // every rule is built before the first is registered, so one that cannot be built leaves none; a
+        // registerFilterRule() that refused one after others went in would leave those (a FilterRule fails
+        // at its first rule, if at all)
         foreach (\OPNsense\HotspotPolicy\Rules::build($in)['rules'] as $rule) {
             $fw->registerFilterRule($rule[0], $rule[1]);
         }
