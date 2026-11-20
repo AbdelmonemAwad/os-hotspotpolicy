@@ -150,7 +150,7 @@
             $('#hp-off').toggle(!on);
             $('#hp-alone').toggle(on && !xgs.installed);
             $('#hp-kept').toggle(on && !!xgs.installed && !!xgs.named && c.limits > 0).text(plain(
-                "{{ lang._('os-xgs-npu is installed: the connections of a zone with a limit carry the tag %s, which XGS: Settings names in Never offloaded by a rule\'s tag, so they stay with the host, where their limits hold.') }}"
+                "{{ lang._('os-xgs-npu is installed: the connections of a zone with a limit carry the tag %s, which XGS: Settings names in Never offloaded by a rule\'s tag, so they stay with the host, where pf\'s pipes see them. In the lab on an XGS 3300 a download through a 20 Mbit/s limit kept to 19.4 Mbit/s; uploads are not measured yet.') }}"
             ).replace('%s', data.tag));
             $('#hp-untagged').toggle(on && !!xgs.installed && !xgs.named && !!data.tag && c.limits > 0).text(plain(
                 "{{ lang._('os-xgs-npu is installed and XGS: Settings does not name the tag %s in Never offloaded by a rule\'s tag: a connection the coprocessor takes over leaves its limit behind. Name it there; this plugin never changes XGS: Settings.') }}"
@@ -305,7 +305,7 @@
 <div class="text-muted clearfix hp-quiet" style="padding: 0 0 10px;">
     <button id="refreshAct" class="btn btn-default btn-xs pull-right" type="button" title="{{ lang._('Refresh') }}"><i class="fa fa-fw fa-refresh"></i></button>
     <span id="hp-off" style="display: none;">{{ lang._('Hotspot Policy is off: no rule and no pipe of it is in force.') }}</span>
-    <span id="hp-alone" style="display: none;">{{ lang._('Without os-xgs-npu pf alone carries the traffic: each limit holds for every connection its zone\'s rules let through.') }}</span>
+    <span id="hp-alone" style="display: none;">{{ lang._('Without os-xgs-npu pf alone carries the traffic: every connection its zone\'s rules let through goes through its pipes; not measured with this plugin yet.') }}</span>
     <span id="hp-kept" style="display: none;"></span>
     <span id="hp-untagged" class="text-danger" style="display: none;"></span>
     <span id="hp-notag" class="text-danger" style="display: none;">{{ lang._('No tag is set in Settings: on the coprocessor a limited connection leaves its limit behind.') }}</span>

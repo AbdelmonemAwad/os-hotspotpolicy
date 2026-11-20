@@ -40,7 +40,8 @@ one page, off by default. A policy per zone of Services: Captive Portal:
   firewall is set;
 - **how fast** - a download and an upload limit per client, in Mbit/s with up to three decimals, from
   0.1 to 4000 (dummynet's bandwidth is 32 bits of bit/s); empty is no limit. Each client's address is a
-  queue of its own;
+  queue of its own. Upload limits are not measured yet, and nothing of the plugin's own limits is measured
+  on an appliance yet (below);
 - **the firewall itself and the zone's own segment are never decided by a policy.** What a zone's clients
   reach on the firewall - its web GUI, SSH, DNS, the portal's own pages - and what they send to their own
   segment's multicast, broadcast and link-local addresses (mDNS, SSDP, IGMP, which an mDNS repeater, a UDP

@@ -15,7 +15,8 @@ written into its line as text; the grid's formatters - the destinations and thos
 limit, each state with the clients, what is not applied and the pipes changed by hand; taking a policy's pipes
 back, asked first, then the API with the row's id, what it did said, the page read again; Apply from each tab,
 with what was cut; every formatter the grid's columns name defined, every element the script looks for by id
-on the page; and that nothing on the page says an upload limit holds.
+on the page; and that nothing on the page says an upload limit holds, nor any string the GUI shows that a
+limit or a pipe holds - the lines without os-xgs-npu and with the tag named saying it is not measured yet.
 
     python3 tools/test-page.py"""
 import html
@@ -287,6 +288,18 @@ check('the upload line: not measured yet, with what the lab saw', ('not measured
                                                                    in upload), (True, True))
 check('nothing on the page says an upload limit holds or is measured', re.findall(r'upload[^.\']*\b(?:holds|held|measured:)', TEXT,
                                                                                     re.I), [])
+# nor that any limit holds: no limit of this plugin's is measured on an appliance, uploads stalled in phase 0's
+# lab - every string the GUI shows, the page's, the forms' and the model's, as source.json holds them
+SOURCE = os.path.join(ROOT, 'src', 'opnsense', 'scripts', 'hotspotpolicy', 'i18n', 'ui', 'source.json')
+with open(SOURCE, encoding='utf-8') as handle:
+    shown = json.load(handle)
+check('no string the GUI shows says a limit or a pipe holds', [s for s in shown if re.search(r'\b(?:limits?|pipes?)\b', s, re.I) and
+                                                               re.search(r'\b(?:hold|holds|held)\b', s, re.I)], [])
+alone = re.search(r'<span id="hp-alone"[^>]*>\{\{ lang\._\(\'((?:[^\'\\]|\\.)*)\'\) \}\}</span>', MARKUP).group(1)
+check('without os-xgs-npu, and with the tag named: the lines say where the pipes act and that it is not measured yet',
+      (alone.endswith('goes through its pipes; not measured with this plugin yet.'),
+       'uploads are not measured yet' in out['named']['quiet']['hp-kept'], '19.4 Mbit/s' in out['named']['quiet']['hp-kept']),
+      (True, True, True))
 
 print('%d of %d checks failed' % (failures, checks) if failures else '%d checks passed' % checks)
 sys.exit(1 if failures else 0)
