@@ -85,9 +85,13 @@ carries a label made from its zone, destination, family, pipes and tag, and Appl
 of the plugin's passes made whose label no rule has now - a destination taken off, a limit set, changed or
 taken off, another tag, a policy or the plugin off - and, in a zone whose rules changed, every connection of
 its clients past this firewall that its rules did not make (one opened under the owner's rules before the
-zone had a policy). Never one to the firewall itself, to a broadcast, multicast or link-local address. It
-first waits for pf to hold the new rules - the filter reload returns before pf may - a second at a time, 15
-times at most.
+zone had a policy). Never one to the firewall itself, to a broadcast, multicast or link-local address. A
+connection is cut on every interface it crosses: the state the plugin's pass made and its way out, by label
+with pfctl's `-M`, then pf's states read again and whatever is left of a connection being cut killed by its
+id. A connection left its way out would come back at once if it is UDP (QUIC among it): the far end's next
+packet would make a new state on the zone's interface through OPNsense's own outbound pass, past the policy,
+its pipes and its tag. It first waits for pf to hold the new rules - the filter reload returns before pf
+may - a second at a time, 15 times at most.
 
 **Removal** leaves the configuration as it was before the plugin: switched off, the filter reloaded without
 its rules, every connection its rules made cut, its pipes taken out of the Traffic Shaper's model and of

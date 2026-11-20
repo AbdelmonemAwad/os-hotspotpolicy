@@ -2,17 +2,22 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
 """scripts/hotspotpolicy/cut.py, the cut at Apply (settled point nq9), run as configd runs it with stand-ins
-for what only a firewall has: pfctl and ifconfig as small shell scripts answering from this test's files and
-writing down how they were called (`pfctl -vvs state` from tools/fixtures/states-26.7.txt, as OPNsense 26.7
-prints it, every address a documentation one), and os-xgs-npu's hwdrop.py as a module of this test's that
-writes down what it was asked.
+for what only a firewall has: pfctl as a small program holding pf's states as this test's file holds them -
+`pfctl -vvs state` prints what is left of tools/fixtures/states-26.7.txt (as OPNsense 26.7 prints it, every
+address a documentation one), a kill takes states out of it as pf does: by label the states of that label
+and, with -M, each one's state the other way on another interface; by id that one state, -M or not
+(pf_ioctl.c) - and ifconfig as a shell script; both write down how they were called; and os-xgs-npu's
+hwdrop.py as a module of this test's that writes down what it was asked.
 
 What is checked: pf's states read as connections - their two ends, who made them, every state's id and label;
 the firewall's own addresses read from ifconfig; then the cut - a connection one of the plugin's passes made
-whose label no rule has now cut, by its label; one of a zone's clients past the firewall that the zone's rules
-did not make cut, by id, only when the zone's rules changed since the last cut; never a connection to the
-firewall itself, to a broadcast or multicast address, nor anyone else's; a connection the plugin's current
-rules made kept. With os-xgs-npu, in hardware first and handed back after, each connection by both its ends;
+whose label no rule has now cut, by its label with its way out; one of a zone's clients past the firewall that
+the zone's rules did not make cut, by id, only when the zone's rules changed since the last cut; never a
+connection to the firewall itself, to a broadcast or multicast address, nor anyone else's; a connection the
+plugin's current rules made kept; after the cut no state of a cut connection left on any interface - a UDP
+one's way out among them, which would otherwise bring it back past the policy - nor a way back made from the
+far end's side, and pf's states read again for it, every state read before killed by id when that reading
+fails. With os-xgs-npu, in hardware first and handed back after, each connection by both its ends;
 a hardware step past its deadline left there and the pf cut done all the same; without hwdrop.py the pf cut
 alone. The wait for pf to hold the new rules, and the cut done all the same when it does not come. The
 removal's --all: every connection of the plugin's rules. Nothing to go by, or no states to read: said, nothing
@@ -50,18 +55,83 @@ OLD = 'hsp-0-0123456789ab'                                  # an IPv4 pass that 
 OLD6 = 'hsp-0-bbbbbbbbbbbb'                                 # an IPv6 one
 
 PFCTL = r'''#!/bin/sh
-echo "pfctl $*" >> "$T/calls"
-case "$*" in
-"-sr")
-    n=$(cat "$T/looks" 2>/dev/null || echo 0); echo $((n + 1)) > "$T/looks"
-    if [ "$n" -lt "$(cat "$T/settle" 2>/dev/null || echo 0)" ]; then cat "$T/rules-old"; else cat "$T/rules-new"; fi ;;
-"-vvs state") [ -f "$T/nostates" ] && exit 1; cat "$T/states" ;;
-"-t __captiveportal_zone_0 -T show") printf '   192.0.2.150\n   192.0.2.151\n   2001:db8:1::150\n' ;;
-"-k label -k "*) echo "killed 1 states" >&2 ;;
-"-k id -k "*) echo "killed 1 states" >&2 ;;
-*) exit 1 ;;
-esac
+exec "$PY" "$T/pfctl.py" "$@"
 '''
+
+# pf's states as a file of this test's: printed by -vvs state, taken out by a kill as pf takes them
+PFCTL_PY = r'''
+import json, os, sys
+T = os.environ['T']
+args = sys.argv[1:]
+with open(os.path.join(T, 'calls'), 'a') as f:
+    f.write('pfctl ' + ' '.join(args) + '\n')
+
+
+def counted(name):
+    try:
+        n = int(open(os.path.join(T, name)).read())
+    except (OSError, ValueError):
+        n = 0
+    open(os.path.join(T, name), 'w').write(str(n + 1))
+    return n
+
+
+def blocks():
+    out = []
+    for line in open(os.path.join(T, 'states')).read().splitlines():
+        if line and not line[0].isspace():
+            out.append([line])
+        elif line and out:
+            out[-1].append(line)
+    return out
+
+
+def ident(block):
+    for line in block:
+        words = line.split()
+        if words[:1] == ['id:']:
+            return words[1]
+
+
+def label(block):
+    for line in block:
+        if ', rlabel ' in line:
+            return line.split(', rlabel ', 1)[1].split(',')[0].split()[0]
+
+
+if args == ['-sr']:
+    n = counted('looks')
+    settle = int(open(os.path.join(T, 'settle')).read()) if os.path.exists(os.path.join(T, 'settle')) else 0
+    sys.stdout.write(open(os.path.join(T, 'rules-old' if n < settle else 'rules-new')).read())
+elif args == ['-vvs', 'state']:
+    n = counted('reads')
+    if os.path.exists(os.path.join(T, 'nostates')) or (n > 0 and os.path.exists(os.path.join(T, 'nostates-again'))):
+        sys.exit(1)
+    sys.stdout.write(open(os.path.join(T, 'states')).read())
+elif args == ['-t', '__captiveportal_zone_0', '-T', 'show']:
+    sys.stdout.write('   192.0.2.150\n   192.0.2.151\n   2001:db8:1::150\n')
+else:
+    match = '-M' in args
+    rest = [a for a in args if a != '-M']
+    if len(rest) != 4 or rest[0] != '-k' or rest[2] != '-k' or rest[1] not in ('label', 'id'):
+        sys.exit(1)
+    held = blocks()
+    if rest[1] == 'label':
+        gone = {ident(b) for b in held if label(b) == rest[3]}
+        if match:
+            path = os.path.join(T, 'opposite.json')
+            other = json.load(open(path)) if os.path.exists(path) else {}
+            gone |= {o for g in list(gone) for o in other.get(g, [])}
+    else:
+        gone = {ident(b) for b in held if ident(b) == rest[3].split('/')[0]}
+    gone &= {ident(b) for b in held}
+    open(os.path.join(T, 'states'), 'w').write(''.join('\n'.join(b) + '\n' for b in held if ident(b) not in gone))
+    sys.stderr.write('killed %d states\n' % len(gone))
+'''
+
+# each state's state the other way on another interface, as pf finds it by the reversed key
+OPPOSITE = {'2ef2fe6a00000001': ['2ef2fe6a00000002'], '2ef2fe6a00000002': ['2ef2fe6a00000001'],
+            '2ef2fe6a0000000b': ['2ef2fe6a0000000c'], '2ef2fe6a0000000c': ['2ef2fe6a0000000b']}
 
 HWDROP = r'''
 import json, os, time
@@ -78,15 +148,16 @@ def drop_ends(groups):
     return len(groups)
 def release(match):
     flows = [{'src': '198.51.100.7', 'sport': 443, 'dst': '192.0.2.150', 'dport': 50100, 'protocol': 'tcp'},
-             {'src': '198.51.100.200', 'sport': 443, 'dst': '192.0.2.151', 'dport': 50200, 'protocol': 'tcp'}]
+             {'src': '198.51.100.200', 'sport': 443, 'dst': '192.0.2.151', 'dport': 50200, 'protocol': 'tcp'},
+             {'src': '198.51.100.50', 'sport': 443, 'dst': '192.0.2.150', 'dport': 51000, 'protocol': 'udp'}]
     back = [f['dst'] for f in flows if match(f)]
     _log('release', back)
     return len(back)
 '''
 
 
-def setup(tmp, hwdrop=True):
-    for name in ('calls', 'hw', 'looks', 'settle', 'nostates'):
+def setup(tmp, hwdrop=True, states=None):
+    for name in ('calls', 'hw', 'looks', 'reads', 'settle', 'nostates', 'nostates-again'):
         try:
             os.remove(os.path.join(tmp, name))
         except OSError:
@@ -94,10 +165,18 @@ def setup(tmp, hwdrop=True):
     with open(os.path.join(tmp, 'pfctl'), 'w', newline='\n') as f:
         f.write(PFCTL)
     os.chmod(os.path.join(tmp, 'pfctl'), 0o755)
+    with open(os.path.join(tmp, 'pfctl.py'), 'w', newline='\n') as f:
+        f.write(PFCTL_PY)
+    with open(os.path.join(tmp, 'opposite.json'), 'w') as f:
+        json.dump(OPPOSITE, f)
     with open(os.path.join(tmp, 'ifconfig'), 'w', newline='\n') as f:
         f.write('#!/bin/sh\n[ -f "$T/noif" ] && exit 1\ncat "%s"\n' % IFCONFIG)
     os.chmod(os.path.join(tmp, 'ifconfig'), 0o755)
-    shutil.copyfile(STATES, os.path.join(tmp, 'states'))
+    if states is None:
+        shutil.copyfile(STATES, os.path.join(tmp, 'states'))
+    else:
+        with open(os.path.join(tmp, 'states'), 'w') as f:
+            f.write(states)
     with open(os.path.join(tmp, 'rules-new'), 'w') as f:
         f.write(''.join('pass in quick on igb2 inet from {<__captiveportal_zone_0>} to {!(self)} label "%s"\n' % l
                         for l in CURRENT))
@@ -129,7 +208,7 @@ def run(tmp, *args, env=None):
     environ = dict(os.environ, T=tmp, HOTSPOTPOLICY_STATE=os.path.join(tmp, 'state'),
                    HOTSPOTPOLICY_PFCTL=os.path.join(tmp, 'pfctl'), HOTSPOTPOLICY_IFCONFIG=os.path.join(tmp, 'ifconfig'),
                    HOTSPOTPOLICY_HWDROP=os.path.join(tmp, 'hwdrop.py'), HOTSPOTPOLICY_SLEEP='0',
-                   PYTHONDONTWRITEBYTECODE='1')
+                   PYTHONDONTWRITEBYTECODE='1', PY=sys.executable)
     environ.update(env or {})
     done = subprocess.run([sys.executable, CUT] + list(args), env=environ, capture_output=True, text=True, timeout=120)
     try:
@@ -142,7 +221,37 @@ def run(tmp, *args, env=None):
 
 
 def kills(calls):
-    return sorted(c[len('pfctl -k '):] for c in calls if c.startswith('pfctl -k '))
+    return sorted(c[len('pfctl '):] for c in calls if c.startswith('pfctl -k ') or c.startswith('pfctl -M -k '))
+
+
+def left(tmp):
+    """The ids of the states pf holds after the cut, in the order the file has them."""
+    with open(os.path.join(tmp, 'states')) as f:
+        return [l.split()[1][-2:] for l in f if l.split()[:1] == ['id:']]
+
+
+KEPT = ['03', '04', '06', '08', '09', '0a']     # the fixture's states no cut takes: none of the zone's to cut
+
+# a zone's client's UDP connection past the firewall that the owner's rules made - its two states - and a
+# connection whose way back on the zone's interface was made from the far end's side by OPNsense's outbound
+# pass, as a cut that left its way out let one come back: both its states by id
+FAR = '''all udp 198.51.100.60:3478 <- 192.0.2.151:52000       MULTIPLE:MULTIPLE
+   age 00:01:00, expires in 00:01:00, 90:80 pkts, 9000:8000 bytes, rule 130, rlabel 16070f87-a9eb-46b8-a445-13067df59479
+   id: 2ef2fe6a00000020 creatorid: 44128282
+   origif: igb2
+all udp 198.51.100.1:62001 (192.0.2.151:52000) -> 198.51.100.60:3478       MULTIPLE:MULTIPLE
+   age 00:01:00, expires in 00:01:00, 90:80 pkts, 9000:8000 bytes, rule 108, rlabel 27a06fcfb381bfe16761574956bd6c9f, allow-opts
+   id: 2ef2fe6a00000021 creatorid: 44128282 gateway: 198.51.100.254@igb0
+   origif: igb0
+all udp 198.51.100.50:443 -> 192.0.2.150:51000       MULTIPLE:MULTIPLE
+   age 00:00:20, expires in 00:01:00, 900:4000 pkts, 90000:5000000 bytes, rule 5, rlabel 02f4bab031b57d1e30553ce08e0ec131
+   id: 2ef2fe6a00000022 creatorid: 44128282
+   origif: igb2
+all udp 198.51.100.1:62000 (192.0.2.150:51000) -> 198.51.100.50:443       MULTIPLE:MULTIPLE
+   age 00:01:00, expires in 00:01:00, 9000:40000 pkts, 900000:50000000 bytes, rule 108, rlabel 27a06fcfb381bfe16761574956bd6c9f, allow-opts
+   id: 2ef2fe6a00000023 creatorid: 44128282 gateway: 198.51.100.254@igb0
+   origif: igb0
+'''
 
 
 # --- the reading, in-process -------------------------------------------------------------------------------
@@ -163,7 +272,14 @@ check('a connection\'s ends as hwdrop compares them, translated ones among them'
 six = conns['tcp 2001:db8:1::150[50400] 2001:db8:5::10[443]']
 check('an IPv6 connection: its ends address[port]', (six['initiator'], six['responder'], sorted(six['ends'])),
       ('2001:db8:1::150', '2001:db8:5::10', [('2001:db8:1::150', 50400), ('2001:db8:5::10', 443)]))
-check('every connection of the fixture read', len(conns), 9)
+check('every connection of the fixture read', len(conns), 10)
+quic = conns['udp 192.0.2.150:51000 198.51.100.50:443']
+check('a UDP connection (QUIC): one, from its state on the zone\'s interface and its way out',
+      (quic['ids'], sorted(quic['labels'])), (['2ef2fe6a0000000b/44128282', '2ef2fe6a0000000c/44128282'],
+                                               ['27a06fcfb381bfe16761574956bd6c9f', OLD]))
+back = cut.states(FAR)
+check('a way back made from the far end\'s side: told as the same connection as its way out, by its pair',
+      back['udp 198.51.100.50:443 192.0.2.150:51000'].get('pair', 'none'), back['udp 192.0.2.150:51000 198.51.100.50:443'].get('pair'))
 own = set()
 with open(IFCONFIG) as f:
     for words in (l.split() for l in f):
@@ -182,34 +298,57 @@ try:
     plan(tmp, applied={'0': [OLD, OLD6]})
     code, answer, calls, hw = run(tmp)
     check('the zone\'s rules changed: one JSON answer, exit 0, ok', (code, answer.get('status')), (0, 'ok'))
-    check('cut: the two connections whose pass has gone, and the zone client\'s one its rules did not make',
-          (answer['cut'], answer['zone_wide'], answer['zones']), (3, 1, ['0']))
-    check('the plugin\'s own by label - what the states name and what pf held before - the other by its id',
-          kills(calls), ['id -k 2ef2fe6a00000005/44128282', 'label -k ' + OLD, 'label -k ' + OLD6])
+    check('cut: the three connections whose pass has gone - a TCP, a UDP and an IPv6 one - and the zone client\'s one '
+          'its rules did not make', (answer['cut'], answer['zone_wide'], answer['zones']), (4, 1, ['0']))
+    check('the plugin\'s own by label with their way out (-M) - what the states name and what pf held before - then '
+          'pf\'s states read again and what is left by id', (kills(calls), calls.count('pfctl -vvs state')),
+          (['-M -k label -k ' + OLD, '-M -k label -k ' + OLD6, '-k id -k 2ef2fe6a00000005/44128282'], 2))
+    check('after the cut no state of a cut connection is left on any interface - the UDP one\'s way out, which would '
+          'bring it back past the policy, among them; every other state there', left(tmp), KEPT)
+    check('what pf said it killed: six states', answer['states'], 6)
     check('in hardware first, each connection by both its ends, then handed back',
           [h[0] for h in hw], ['drop', 'release'])
-    check('the drop named the three connections\' ends, a translated one\'s with them', hw[0][1], [
+    check('the drop named the four connections\' ends, a translated one\'s with them', hw[0][1], [
         ['192.0.2.150 50100', '198.51.100.1 61000', '198.51.100.7 443'],
+        ['192.0.2.150 51000', '198.51.100.1 62000', '198.51.100.50 443'],
         ['192.0.2.151 50300', '198.51.100.9 80'],
         ['2001:db8:1::150 50400', '2001:db8:5::10 443']])
-    check('handed back: the cut one, not the one the current rules made', hw[1][1], ['192.0.2.150'])
-    check('the answer: what was dropped and handed back', (answer['dropped'], answer['released']), (3, 1))
+    check('handed back: the cut ones, not the one the current rules made', hw[1][1], ['192.0.2.150', '192.0.2.150'])
+    check('the answer: what was dropped and handed back', (answer['dropped'], answer['released']), (4, 2))
     with open(os.path.join(tmp, 'state', 'state.json')) as f:
         kept = json.load(f)
-    check('what the rules are now kept for the next cut', (kept['applied'], kept['cut']), ({'0': CURRENT}, 3))
+    check('what the rules are now kept for the next cut', (kept['applied'], kept['cut']), ({'0': CURRENT}, 4))
 
     setup(tmp)
     plan(tmp, applied={'0': CURRENT}, before={'0': [OLD]})
     code, answer, calls, hw = run(tmp)
-    check('the zone\'s rules as at the last cut: only the plugin\'s own connections whose label has gone',
-          (answer['cut'], answer['zone_wide'], kills(calls)), (2, 0, ['label -k ' + OLD, 'label -k ' + OLD6]))
+    check('the zone\'s rules as at the last cut: only the plugin\'s own connections whose label has gone, by label, '
+          'nothing of theirs left to kill by id', (answer['cut'], answer['zone_wide'], kills(calls), left(tmp)),
+          (3, 0, ['-M -k label -k ' + OLD, '-M -k label -k ' + OLD6], ['03', '04', '05', '06', '08', '09', '0a']))
     check('no zone changed: its table not read, nor the firewall\'s addresses',
           [c for c in calls if '-T show' in c], [])
 
     setup(tmp)
     plan(tmp, applied=None)
     code, answer, calls, hw = run(tmp)
-    check('no last cut known (a first Apply, or a reboot): every zone taken as changed', (answer['cut'], answer['zone_wide']), (3, 1))
+    check('no last cut known (a first Apply, or a reboot): every zone taken as changed', (answer['cut'], answer['zone_wide']), (4, 1))
+
+    setup(tmp)
+    plan(tmp, applied={'0': [OLD]})
+    open(os.path.join(tmp, 'nostates-again'), 'w').close()
+    code, answer, calls, hw = run(tmp)
+    check('pf\'s states not read again after the kills by label: said, every state read before killed by id - the cut '
+          'done all the same', (answer['cut'], any('could not be read again' in n for n in answer['notes']),
+                                [k for k in kills(calls) if k.startswith('-k id')], left(tmp)),
+          (4, True, ['-k id -k 2ef2fe6a0000000%s/44128282' % i for i in '1257bc'], KEPT))
+
+    setup(tmp, states=FAR)
+    plan(tmp, before={'0': []}, applied=None)
+    code, answer, calls, hw = run(tmp)
+    check('a zone client\'s UDP connection the owner\'s rules made: both its states by id; a way back made from the far '
+          'end\'s side by OPNsense\'s outbound pass: killed with its way out', (answer['cut'], answer['zone_wide'],
+                                                                                kills(calls), left(tmp)),
+          (2, 2, ['-k id -k 2ef2fe6a0000002%s/44128282' % i for i in '0123'], []))
 
     setup(tmp)
     plan(tmp, applied={'0': [OLD]})
@@ -217,25 +356,27 @@ try:
         f.write('2')
     code, answer, calls, hw = run(tmp)
     check('pf holding the old rules for two looks: waited for, then cut', (answer['waited'], answer['settled'], answer['cut']),
-          (2, True, 3))
+          (2, True, 4))
+    setup(tmp)
     plan(tmp, applied={'0': [OLD]})
     with open(os.path.join(tmp, 'settle'), 'w') as f:
         f.write('99')
     code, answer, calls, hw = run(tmp)
     check('pf never holding them: cut all the same after 15 looks, and said', (answer['waited'], answer['settled'], answer['cut'],
-          any('did not hold' in n for n in answer['notes'])), (15, False, 3, True))
+          any('did not hold' in n for n in answer['notes'])), (15, False, 4, True))
 
     setup(tmp, hwdrop=False)
     plan(tmp, applied={'0': [OLD]})
     code, answer, calls, hw = run(tmp)
-    check('without os-xgs-npu: the pf cut alone', (answer['cut'], answer['dropped'], answer['released'], hw), (3, None, None, []))
+    check('without os-xgs-npu: the pf cut alone', (answer['cut'], answer['dropped'], answer['released'], hw, left(tmp)),
+          (4, None, None, [], KEPT))
 
     setup(tmp)
     plan(tmp, applied={'0': [OLD]})
     code, answer, calls, hw = run(tmp, env={'HW_SLOW': '2', 'HOTSPOTPOLICY_HW_DEADLINE': '0.3'})
     check('a hardware step past its deadline: left there, the pf cut done all the same, said',
           (answer['dropped'], answer['cut'], len(kills(calls)), any('took more than 0.3 s' in n for n in answer['notes'])),
-          ('unknown', 3, 3, True))
+          ('unknown', 4, 3, True))
 
     setup(tmp)
     plan(tmp, applied={'0': [OLD]})
@@ -243,16 +384,16 @@ try:
     code, answer, calls, hw = run(tmp)
     os.remove(os.path.join(tmp, 'noif'))
     check('the firewall\'s addresses not read: only the plugin\'s own connections cut, and said',
-          (answer['cut'], answer['zone_wide'], any('own addresses' in n for n in answer['notes'])), (2, 0, True))
+          (answer['cut'], answer['zone_wide'], any('own addresses' in n for n in answer['notes'])), (3, 0, True))
 
     setup(tmp)
     plan(tmp, expected={}, before={'0': CURRENT}, applied={'0': CURRENT})
     with open(os.path.join(tmp, 'rules-new'), 'w') as f:
         f.write('')
     code, answer, calls, hw = run(tmp)
-    check('the plugin off (no rule expected): every connection of its passes cut, no zone-wide cut',
-          (answer['cut'], answer['zone_wide'], kills(calls)),
-          (3, 0, sorted('label -k ' + l for l in [OLD, OLD6] + CURRENT)))
+    check('the plugin off (no rule expected): every connection of its passes cut, by label with its way out, no zone-wide '
+          'cut', (answer['cut'], answer['zone_wide'], kills(calls), left(tmp)),
+          (4, 0, sorted('-M -k label -k ' + l for l in [OLD, OLD6] + CURRENT), ['04', '05', '06', '08', '09', '0a']))
 
     setup(tmp)
     plan(tmp, expected={'0': []}, before={'0': CURRENT}, applied={'0': CURRENT})
@@ -260,15 +401,16 @@ try:
         f.write('')
     code, answer, calls, hw = run(tmp)
     check('a zone whose destinations can no longer be named (closed): every connection of its clients past the firewall cut, '
-          'those to the firewall itself, a broadcast and a multicast kept', (answer['cut'], answer['zone_wide'], answer['zones']),
-          (4, 1, ['0']))
+          'those to the firewall itself, a broadcast and a multicast kept', (answer['cut'], answer['zone_wide'], answer['zones'],
+                                                                              left(tmp)),
+          (5, 1, ['0'], ['04', '06', '08', '09', '0a']))
 
     setup(tmp)
     plan(tmp, applied={'0': CURRENT})
     code, answer, calls, hw = run(tmp, '--all')
-    check('--all (the removal): every connection of the plugin\'s passes, nothing else, no wait, no state written',
-          (answer['cut'], answer['zone_wide'], answer['waited'], [c for c in calls if c == 'pfctl -sr']),
-          (3, 0, 0, ['pfctl -sr']))
+    check('--all (the removal): every connection of the plugin\'s passes with its way out, nothing else, no wait, no state '
+          'written', (answer['cut'], answer['zone_wide'], answer['waited'], [c for c in calls if c == 'pfctl -sr'], left(tmp)),
+          (4, 0, 0, ['pfctl -sr'], ['04', '05', '06', '08', '09', '0a']))
 
     setup(tmp)
     os.remove(os.path.join(tmp, 'state', 'apply.json'))

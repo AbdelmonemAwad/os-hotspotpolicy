@@ -19,14 +19,28 @@ state keeps its rule's label ("rlabel" in `pfctl -vvs state`, OPNsense 26.7), so
     a policy, or while the plugin was off. Never one to the firewall itself, nor to a multicast, broadcast or
     link-local address: those are not past it.
 
+A routed connection has a state on each interface it crosses: the one the plugin's pass made, inbound on
+the zone's interface, and its way out on another, made by another rule (OPNsense's "let out anything from
+firewall host itself", or a NAT rule). Both go. Were the way out left, the far end's next packet would still
+match it and be forwarded, and on the zone's interface - no state there any more - OPNsense's own outbound
+pass would make a new one, which the client's packets then match before any rule is read: the plugin's
+marks, passes and pipes never asked again. TCP does not come back that way (a stateful pass takes a SYN
+alone), but UDP - QUIC among it - ICMP and every protocol without flags do. So each stale label is killed
+with pfctl's -M ("kill matching states in the opposite direction (on other interfaces)", pfctl(8)), which pf
+does by the state's reversed key, translated or not (pf_ioctl.c, pf_killstates_row()); then pf's states are
+read again, and every state left of a connection being cut is killed by its id - the zone-wide ones, and
+any way out -M did not reach (pf kills a reversed key only when one state alone has it). pf takes an id kill
+as that one state, -M or not, so each id is killed on its own. A connection made again by the rules now in
+force - a client's next packet through a current pass - is left as it is.
+
 With os-xgs-npu installed, as os-quota and os-blocklists cut: on the coprocessor first, by os-xgs-npu's own
 hwdrop.py (loaded from its installed place, 5 s in a thread of its own, after which the pf cut goes on
 whatever it is doing) - every connection both of whose ends are a cut state's, dropped there at once, with
-XGS: Settings' "Cut in hardware" on (hwdrop asks it itself); then the pf states, by label for the plugin's
-own and by id for the others; then the same connections handed back to the host (hwdrop's release): a
-connection dropped on the coprocessor stays dropped there while its sender goes on sending, and handed back
-pf decides its frames again as a new connection's - blocked, or let in under the rules as they are now.
-Each driver also takes a connection out of hardware once pf no longer holds it.
+XGS: Settings' "Cut in hardware" on (hwdrop asks it itself); then the pf states, as above; then the same
+connections handed back to the host (hwdrop's release): a connection dropped on the coprocessor stays
+dropped there while its sender goes on sending, and handed back pf decides its frames again as a new
+connection's - blocked, or let in under the rules as they are now. Each driver also takes a connection out
+of hardware once pf no longer holds it.
 
 The filter reload returns before pf may hold the new rules - os-quota's lab found the old ones there still
 (2026-11-20) - so this first looks for the expected labels in `pfctl -sr`, a second at a time, LOOKS times
@@ -174,9 +188,17 @@ def header(line):
     return words[1], initiator, responder, ends
 
 
+def side(token):
+    """An end as a connection's pair names it: (address, port) where it has a port, else the address."""
+    found = endpoint(token)
+    return found if found else address(token)
+
+
 def states(text):
-    """{connection key: {'proto', 'initiator', 'responder', 'ends', 'ids', 'labels'}}: a routed connection has
-    a state on each interface it crosses, grouped by its protocol and stack-side ends, the same on all."""
+    """{connection key: {'proto', 'initiator', 'responder', 'ends', 'ids', 'labels', 'pair'}}: a routed
+    connection has a state on each interface it crosses, grouped by its protocol and stack-side ends, the
+    same on all. 'pair' is the protocol and the two stack-side ends whichever made the state, so a state made
+    from the far end's side - a way back made by an outbound pass - is still told as the same connection's."""
     found = {}
     cur = None
     for line in (text or '').splitlines():
@@ -190,7 +212,8 @@ def states(text):
             proto, ini, res, ends = head
             key = '%s %s %s' % (proto, ini, res)
             cur = found.setdefault(key, {'proto': proto, 'initiator': address(ini), 'responder': address(res),
-                                         'ends': set(), 'ids': [], 'labels': set()})
+                                         'ends': set(), 'ids': [], 'labels': set(),
+                                         'pair': (proto.lower(), frozenset((side(ini), side(res))))})
             cur['ends'] |= ends
             continue
         if cur is None:
@@ -357,6 +380,13 @@ def hardware(hw, what, groups, say):
 
 # --- the cut -------------------------------------------------------------------------------------------------
 
+def kill(args):
+    """One pfctl state kill: how many states it took."""
+    code, said = run([PFCTL] + args, timeout=30)
+    m = re.search(r'killed (\d+) states', said)
+    return int(m.group(1)) if code == 0 and m else 0
+
+
 def cut(everything=False, now=time.time):
     notes = []
     say = notes.append
@@ -422,28 +452,30 @@ def cut(everything=False, now=time.time):
     groups = [(conn['proto'].lower(), conn['ends']) for conn in cutting.values() if conn['ends']]
     dropped = hardware(hw, 'drop', groups, say)
 
-    # the plugin's own by their label, a call each: every state its passes made, read here or not; the
-    # others by id. A connection's state on another interface - its way out, made by another rule - is
-    # left to end on its own: without the state its pass made, nothing of it comes in again.
+    # the plugin's own by their label, a call each, with their way out (-M): every state its passes made,
+    # read here or not
     killed = 0
     for label in sorted(stale_labels):
-        code, said = run([PFCTL, '-k', 'label', '-k', label], timeout=30)
-        m = re.search(r'killed (\d+) states', said)
-        if code == 0 and m:
-            killed += int(m.group(1))
+        killed += kill(['-M', '-k', 'label', '-k', label])
+    # then what is left of every connection being cut, read again, by id: the zone-wide ones, a way out -M
+    # did not reach, a state made again from the far end's side; never one the rules in force made again
+    rest = []
+    if cutting:
+        pairs = {conn['pair'] for conn in cutting.values()}
+        status, text = run([PFCTL, '-vvs', 'state'])
+        if status == 0:
+            rest = [conn for conn in states(text).values() if conn['pair'] in pairs and not conn['labels'] & every]
+        else:
+            say('pf\'s states could not be read again after the kills by label: every state read before is killed by id')
+            rest = list(cutting.values())
     until = now() + KILL_DEADLINE
     left = 0
-    for conn in cutting.values():
-        if conn['labels'] & stale_labels:
-            continue
+    for conn in rest:
         for ident in conn['ids']:
             if now() >= until:
                 left += 1
                 continue
-            code, said = run([PFCTL, '-k', 'id', '-k', ident], timeout=30)
-            m = re.search(r'killed (\d+) states', said)
-            if code == 0 and m:
-                killed += int(m.group(1))
+            killed += kill(['-k', 'id', '-k', ident])
     if left:
         say('%d states were not killed within %d s: their connections end on their own' % (left, KILL_DEADLINE))
     released = hardware(hw, 'release', groups, say)

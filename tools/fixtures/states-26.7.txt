@@ -45,3 +45,11 @@ all udp 224.0.0.251:5353 <- 192.0.2.151:5353       NO_TRAFFIC:SINGLE
    age 00:00:05, expires in 00:00:55, 1:0 pkts, 80:0 bytes, rule 133, rlabel 4c0b8b1e2c3d4e5f6a7b8c9d0e1f2a3b
    id: 2ef2fe6a0000000a creatorid: 44128282
    origif: igb2
+all udp 198.51.100.50:443 <- 192.0.2.150:51000       MULTIPLE:MULTIPLE
+   age 00:01:00, expires in 00:01:00, 9000:40000 pkts, 900000:50000000 bytes, rule 41, rlabel hsp-0-0123456789ab
+   id: 2ef2fe6a0000000b creatorid: 44128282
+   origif: igb2
+all udp 198.51.100.1:62000 (192.0.2.150:51000) -> 198.51.100.50:443       MULTIPLE:MULTIPLE
+   age 00:01:00, expires in 00:01:00, 9000:40000 pkts, 900000:50000000 bytes, rule 108, rlabel 27a06fcfb381bfe16761574956bd6c9f, allow-opts
+   id: 2ef2fe6a0000000c creatorid: 44128282 gateway: 198.51.100.254@igb0
+   origif: igb0
