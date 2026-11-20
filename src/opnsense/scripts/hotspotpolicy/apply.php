@@ -94,6 +94,15 @@ function dummynet($dnctl)
 
 openlog('hotspotpolicy', LOG_ODELAY, LOG_USER);
 
+/* whatever stops it on the way - a save that fails (a full disk, the lock), a model that cannot be read, a
+   configuration it did not expect - is said in its answer and in the system log, and it exits 0: the page
+   then reloads no filter, and never shows a PHP error for an answer (the standard, section 6) */
+set_exception_handler(function ($e) {
+    $why = get_class($e) . ': ' . trim(preg_replace('/\s+/', ' ', $e->getMessage()));
+    say('Apply stopped: ' . $why);
+    answer(['status' => 'failed', 'errors' => ['Apply stopped: ' . $why]]);
+});
+
 $mode = $argv[1] ?? '';
 $reclaim = [];
 if ($mode === '--reclaim') {

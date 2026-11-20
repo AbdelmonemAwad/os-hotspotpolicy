@@ -20,9 +20,11 @@
  * pipe since; a pipe a rule would name that dummynet does not
  * hold after the reload fails the Apply, so the page reloads no filter; a refusal of the models saves
  * nothing; --off switches the plugin off; --remove takes out every pipe of its own and the plugin's own
- * section, and leaves one the owner's rules name; a bad id for --reclaim is refused. And status.php: each
+ * section, and leaves one the owner's rules name; a bad id for --reclaim is refused; a save that fails or a
+ * configuration that cannot be read stops it with one JSON answer that says why, exit 0. And status.php: each
  * policy in force or why not, applied or not against pf's labels, its clients from the zone's table, its
- * pipes changed by hand, the tag against XGS: Settings', the last Apply.
+ * pipes changed by hand, the tag against XGS: Settings', the last Apply; and the same answer when the
+ * configuration cannot be read.
  *
  *   php tools/test-apply.php
  */
@@ -71,6 +73,9 @@ namespace OPNsense\Core {
         }
         public function toArray()
         {
+            if (getenv("TEST_THROW_READ")) {
+                throw new \RuntimeException("the configuration cannot be read");
+            }
             if ($this->root !== null && !isset($this->root->OPNsense->HotspotPolicy)) {
                 unset($this->data["OPNsense"]["HotspotPolicy"]);
             }
@@ -86,6 +91,9 @@ namespace OPNsense\Core {
         }
         public function save()
         {
+            if (getenv("TEST_THROW_SAVE")) {
+                throw new \RuntimeException("No space left on device");
+            }
             $this->toArray();
             file_put_contents(getenv("TEST_CONFIG"), json_encode($this->data));
             file_put_contents(getenv("TEST_LOG"), "save\n", FILE_APPEND);
@@ -404,6 +412,15 @@ $refused = run_script('apply.php', base(), [], ['TEST_REFUSE' => 'bandwidth out 
 check(($refused['answer']['status'] ?? '') === 'failed' && !in_array('save', $refused['log'], true) &&
     pipes_of($refused['config']) === [], 'the models refusing a change: nothing saved, the refusal said - ' . $refused['raw']);
 
+$full = run_script('apply.php', base(), [], ['TEST_THROW_SAVE' => '1']);
+check($full['code'] === 0 && ($full['answer']['status'] ?? '') === 'failed' &&
+    strpos($full['answer']['errors'][0] ?? '', 'Apply stopped: RuntimeException: No space left on device') === 0,
+    'a save that fails (a full disk): one JSON answer that says why, failed, exit 0 - the page reloads no filter - ' . $full['raw']);
+$unread = run_script('apply.php', base(), [], ['TEST_THROW_READ' => '1']);
+check($unread['code'] === 0 && ($unread['answer']['status'] ?? '') === 'failed' &&
+    strpos($unread['answer']['errors'][0] ?? '', 'the configuration cannot be read') !== false,
+    'a configuration that cannot be read: the same - ' . $unread['raw']);
+
 $closed = base();
 $closed['OPNsense']['captiveportal']['zones']['zone']['disableRules'] = '1';
 $noted = run_script('apply.php', $closed);
@@ -460,6 +477,9 @@ $untagged['OPNsense']['XGS']['general']['flow_tag'] = '';
 check(run_script('status.php', $untagged)['answer']['xgs']['named'] === false, 'status: the tag not named in XGS: Settings');
 @rmdir($tmp . '/xgs');
 check(run_script('status.php', $applied['config'])['answer']['xgs']['installed'] === false, 'status: without os-xgs-npu');
+$broken = run_script('status.php', $applied['config'], [], ['TEST_THROW_READ' => '1']);
+check($broken['code'] === 0 && $broken['answer'] === ['status' => 'failed', 'errors' => ['RuntimeException: the configuration cannot be read']],
+    'status: a configuration that cannot be read - one JSON answer that says why, exit 0, for the page\'s card - ' . $broken['raw']);
 $zoneoff = $applied['config'];
 $zoneoff['OPNsense']['captiveportal']['zones']['zone']['enabled'] = '0';
 check(run_script('status.php', $zoneoff)['answer']['policies'][0]['state'] === 'zone_off', 'status: a zone off');

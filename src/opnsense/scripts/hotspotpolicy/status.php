@@ -13,7 +13,7 @@
  * a rule's tag) against the tag the plugin's passes set (settled point nq4a: the page asks the owner to
  * name it there, the plugin never writes os-xgs-npu's settings); and the last Apply and cut.
  *
- * Nothing here writes. One JSON answer, exit 0.
+ * Nothing here writes but the system log, when something stops it. One JSON answer, exit 0.
  */
 
 require_once('script/load_phalcon.php');
@@ -30,6 +30,16 @@ function json_file($path)
     $data = json_decode((string)@file_get_contents($path), true);
     return is_array($data) ? $data : null;
 }
+
+/* whatever stops it on the way - a model or a configuration it cannot read - is said in its answer and in the
+   system log, and it exits 0, so the page says the status could not be read and why (the standard, section 6) */
+openlog('hotspotpolicy', LOG_ODELAY, LOG_USER);
+set_exception_handler(function ($e) {
+    $why = get_class($e) . ': ' . trim(preg_replace('/\s+/', ' ', $e->getMessage()));
+    syslog(LOG_NOTICE, 'the status could not be read: ' . $why);
+    echo json_encode(['status' => 'failed', 'errors' => [$why]]) . "\n";
+    exit(0);
+});
 
 $config = Config::getInstance()->toArray();
 $in = Rules::read($config);
