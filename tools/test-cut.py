@@ -19,7 +19,9 @@ one's way out among them, which would otherwise bring it back past the policy - 
 far end's side, and pf's states read again for it, every state read before killed by id when that reading
 fails. With os-xgs-npu, in hardware first and handed back after, each connection by both its ends;
 a hardware step past its deadline left there and the pf cut done all the same; without hwdrop.py the pf cut
-alone. The wait for pf to hold the new rules, and the cut done all the same when it does not come. The
+alone. The wait for pf to hold the new rules, and the cut done all the same when it does not come. Then
+dummynet's leftovers apply.json lists, deleted after the kills, each no rule pf holds names - one a rule
+still names kept, none when pf's rules cannot be read, none at the removal (apply.php does it there). The
 removal's --all: every connection of the plugin's rules. Nothing to go by, or no states to read: said, nothing
 cut. Always one JSON answer and exit 0.
 
@@ -101,6 +103,8 @@ def label(block):
 
 if args == ['-sr']:
     n = counted('looks')
+    if os.path.exists(os.path.join(T, 'norules')):
+        sys.exit(1)
     settle = int(open(os.path.join(T, 'settle')).read()) if os.path.exists(os.path.join(T, 'settle')) else 0
     sys.stdout.write(open(os.path.join(T, 'rules-old' if n < settle else 'rules-new')).read())
 elif args == ['-vvs', 'state']:
@@ -157,7 +161,7 @@ def release(match):
 
 
 def setup(tmp, hwdrop=True, states=None):
-    for name in ('calls', 'hw', 'looks', 'reads', 'settle', 'nostates', 'nostates-again'):
+    for name in ('calls', 'hw', 'looks', 'reads', 'settle', 'nostates', 'nostates-again', 'norules'):
         try:
             os.remove(os.path.join(tmp, name))
         except OSError:
@@ -169,6 +173,9 @@ def setup(tmp, hwdrop=True, states=None):
         f.write(PFCTL_PY)
     with open(os.path.join(tmp, 'opposite.json'), 'w') as f:
         json.dump(OPPOSITE, f)
+    with open(os.path.join(tmp, 'dnctl'), 'w', newline='\n') as f:
+        f.write('#!/bin/sh\necho "dnctl $*" >> "$T/calls"\n')
+    os.chmod(os.path.join(tmp, 'dnctl'), 0o755)
     with open(os.path.join(tmp, 'ifconfig'), 'w', newline='\n') as f:
         f.write('#!/bin/sh\n[ -f "$T/noif" ] && exit 1\ncat "%s"\n' % IFCONFIG)
     os.chmod(os.path.join(tmp, 'ifconfig'), 0o755)
@@ -191,10 +198,10 @@ def setup(tmp, hwdrop=True, states=None):
     os.makedirs(os.path.join(tmp, 'state'), exist_ok=True)
 
 
-def plan(tmp, expected=None, before=None, applied=None):
+def plan(tmp, expected=None, before=None, applied=None, tidy=None):
     with open(os.path.join(tmp, 'state', 'apply.json'), 'w') as f:
         json.dump({'at': 1763640000, 'expected': {'0': CURRENT} if expected is None else expected,
-                   'before': {'0': [OLD, CURRENT[0]]} if before is None else before}, f)
+                   'before': {'0': [OLD, CURRENT[0]]} if before is None else before, 'tidy': tidy or []}, f)
     state = os.path.join(tmp, 'state', 'state.json')
     if applied is None:
         if os.path.exists(state):
@@ -207,7 +214,8 @@ def plan(tmp, expected=None, before=None, applied=None):
 def run(tmp, *args, env=None):
     environ = dict(os.environ, T=tmp, HOTSPOTPOLICY_STATE=os.path.join(tmp, 'state'),
                    HOTSPOTPOLICY_PFCTL=os.path.join(tmp, 'pfctl'), HOTSPOTPOLICY_IFCONFIG=os.path.join(tmp, 'ifconfig'),
-                   HOTSPOTPOLICY_HWDROP=os.path.join(tmp, 'hwdrop.py'), HOTSPOTPOLICY_SLEEP='0',
+                   HOTSPOTPOLICY_HWDROP=os.path.join(tmp, 'hwdrop.py'), HOTSPOTPOLICY_DNCTL=os.path.join(tmp, 'dnctl'),
+                   HOTSPOTPOLICY_SLEEP='0',
                    PYTHONDONTWRITEBYTECODE='1', PY=sys.executable)
     environ.update(env or {})
     done = subprocess.run([sys.executable, CUT] + list(args), env=environ, capture_output=True, text=True, timeout=120)
@@ -411,6 +419,29 @@ try:
     check('--all (the removal): every connection of the plugin\'s passes with its way out, nothing else, no wait, no state '
           'written', (answer['cut'], answer['zone_wide'], answer['waited'], [c for c in calls if c == 'pfctl -sr'], left(tmp)),
           (4, 0, 0, ['pfctl -sr'], ['04', '05', '06', '08', '09', '0a']))
+
+    # dummynet's leftovers: after the cut, each no rule pf holds names
+    setup(tmp)
+    plan(tmp, applied={'0': CURRENT}, before={'0': [OLD]}, tidy=[10003, 10004, 10005])
+    with open(os.path.join(tmp, 'rules-new'), 'a') as f:
+        f.write('pass in quick on igb2 inet6 from <__captiveportal_zone_0> to ! (self) flags S/SA keep state label "%s" '
+                'dnpipe(10003, 10001) tag hotspot_limit tagged hsp_0_7e6cae97810b\n' % CURRENT[1])
+    code, answer, calls, hw = run(tmp)
+    dn = [c for c in calls if c.startswith('dnctl ')]
+    check('dummynet\'s leftovers deleted after the cut, each no rule pf holds names; one a rule still names kept, and said',
+          (answer['tidied'], dn, any('pipe 10003 stays' in n for n in answer['notes']),
+           calls.index(dn[0]) > max(i for i, c in enumerate(calls) if c.startswith('pfctl -M -k') or c.startswith('pfctl -k'))),
+          ([10004, 10005], ['dnctl pipe 10004 delete', 'dnctl pipe 10005 delete'], True, True))
+    setup(tmp)
+    plan(tmp, applied={'0': CURRENT}, before={'0': [OLD]}, tidy=[10004])
+    open(os.path.join(tmp, 'norules'), 'w').close()
+    code, answer, calls, hw = run(tmp)
+    check('pf\'s rules not to be read: no pipe deleted, said', (answer['tidied'], [c for c in calls if c.startswith('dnctl ')],
+                                                               any('stay in dummynet' in n for n in answer['notes'])), ([], [], True))
+    setup(tmp)
+    plan(tmp, applied={'0': CURRENT}, tidy=[10004])
+    code, answer, calls, hw = run(tmp, '--all')
+    check('--all (the removal): no pipe deleted here - apply.php --remove does it', [c for c in calls if c.startswith('dnctl ')], [])
 
     setup(tmp)
     os.remove(os.path.join(tmp, 'state', 'apply.json'))

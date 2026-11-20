@@ -15,7 +15,9 @@
  * shaper as its page does, and writes apply.json with each zone's labels and what pf held before; Apply again
  * changes nothing and reloads nothing; a limit changed writes its pipes again in place; a pipe changed by hand
  * is kept and said, until taken back - then a new one is made and the edited one goes; a limit cleared takes
- * its pipes out of the model and out of dummynet by number; a pipe a rule would name that dummynet does not
+ * its pipes out of the model, and their numbers dummynet still holds go into apply.json for cut.py to delete
+ * after the filter reload, never before it - with those an earlier Apply left, still held and not given to a
+ * pipe since; a pipe a rule would name that dummynet does not
  * hold after the reload fails the Apply, so the page reloads no filter; a refusal of the models saves
  * nothing; --off switches the plugin off; --remove takes out every pipe of its own and the plugin's own
  * section, and leaves one the owner's rules name; a bad id for --reclaim is refused. And status.php: each
@@ -362,9 +364,10 @@ $taken = run_script('apply.php', $kept['config'], ['--reclaim', P]);
 $numbers = array_map(function ($p) {
     return $p['number'];
 }, pipes_of($taken['config']));
-check($numbers === ['10000', '10001', '10003', '10004'] && preg_grep('/^dnctl pipe 10002 delete$/', $taken['log']),
-    'taken back: a new pipe made as the plugin makes it, the edited one taken out of the model and out of dummynet - ' .
-    json_encode([$numbers, $taken['log']]));
+$tidy = json_decode(file_get_contents($tmp . '/state/apply.json'), true)['tidy'] ?? null;
+check($numbers === ['10000', '10001', '10003', '10004'] && !preg_grep('/^dnctl pipe .* delete$/', $taken['log']) && $tidy === [10002] &&
+    $taken['answer']['tidy'] === [10002], 'taken back: a new pipe made as the plugin makes it, the edited one taken out of the model; '
+    . 'its number left in dummynet until the filter is reloaded, for cut.py - ' . json_encode([$numbers, $taken['log'], $tidy]));
 $bad = run_script('apply.php', $kept['config'], ['--reclaim', 'x; reboot']);
 check(($bad['answer']['status'] ?? '') === 'failed' && !in_array('save', $bad['log'], true), 'taken back with an id that is none: refused');
 
@@ -372,8 +375,23 @@ $cleared = $taken['config'];
 $cleared['OPNsense']['HotspotPolicy']['policies']['policy'][0]['upload'] = '';
 held([10000, 10001, 10003, 10004]);
 $gone = run_script('apply.php', $cleared);
-check(count(pipes_of($gone['config'])) === 2 && preg_grep('/^dnctl pipe 10003 delete$/', $gone['log']) &&
-    preg_grep('/^dnctl pipe 10004 delete$/', $gone['log']), 'the upload limit cleared: its pipes out of the model and of dummynet');
+check(count(pipes_of($gone['config'])) === 2 && !preg_grep('/^dnctl pipe .* delete$/', $gone['log']) &&
+    json_decode(file_get_contents($tmp . '/state/apply.json'), true)['tidy'] === [10003, 10004],
+    'the upload limit cleared: its pipes out of the model, their numbers for cut.py - the one an earlier Apply left and '
+    . 'dummynet no longer holds not among them - ' . json_encode($gone['log']));
+held([10000, 10001, 10003, 10004]);
+$later = run_script('apply.php', $gone['config']);
+check($later['answer']['changes'] === [] && json_decode(file_get_contents($tmp . '/state/apply.json'), true)['tidy'] === [10003, 10004],
+    'Apply again before the cut deleted them: the numbers dummynet still holds listed again');
+$reborn = $gone['config'];
+$reborn['OPNsense']['HotspotPolicy']['policies']['policy'][0]['upload'] = '5';
+held([10000, 10001, 10002, 10003, 10004]);
+$back = run_script('apply.php', $reborn);
+check(array_map(function ($p) {
+    return $p['number'];
+}, pipes_of($back['config'])) === ['10000', '10001', '10002', '10003'] &&
+    json_decode(file_get_contents($tmp . '/state/apply.json'), true)['tidy'] === [10004],
+    'a number given to a new pipe since: not deleted; the other still listed - ' . json_encode(pipes_of($back['config'])));
 
 held([]);
 $missing = run_script('apply.php', base());

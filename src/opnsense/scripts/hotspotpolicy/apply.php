@@ -9,9 +9,14 @@
  * written again or taken out in the Traffic Shaper's model as its policy says (library OPNsense\
  * HotspotPolicy\Rules plans it, Pipes carries it out), the policies' records of them written, the
  * configuration saved once; then, where a pipe changed, the shaper reloaded as its own page's Apply does it
- * - its templates, shaper reload, ipfw reload - and a pipe dummynet still holds whose number the model no
- * longer has deleted by that number: OPNsense's reload configures what dnctl.conf names and takes nothing
- * away (rc.d/dnctl runs the file, no flush; phase 0's lab saw two pipes stay, 2026-11-20).
+ * - its templates, shaper reload, ipfw reload. OPNsense's reload configures what dnctl.conf names and takes
+ * nothing away (rc.d/dnctl runs the file, no flush; phase 0's lab saw two pipes stay, 2026-11-20), so a pipe
+ * dummynet still holds whose number the model no longer has is to be deleted by that number - but not
+ * here: until the filter is reloaded the rules in pf still name it, and dummynet drops what is sent to a
+ * pipe it does not hold, every connection through it and every one the old rules make meanwhile. So those
+ * numbers go into apply.json, with any an earlier Apply left there, and cut.py deletes them after the
+ * filter reload and the cut, once no rule pf holds names them. The removal (--remove) comes after the
+ * filter reload without the plugin's rules and the cut of all its connections, and deletes them at once.
  *
  * Then what the rules will be once the filter is reloaded - each zone's labels, as the hook will register
  * them - is written to /var/db/os-hotspotpolicy/apply.json beside the plugin's labels pf holds now, for
@@ -161,7 +166,7 @@ foreach ($in['policies'] as $policy) {
 }
 $changes = Pipes::lines($done, $names);
 
-/* the shaper, as its page's Apply reloads it, where a pipe changed; dummynet's own leftovers after it */
+/* the shaper, as its page's Apply reloads it, where a pipe changed */
 $piped = $done['created'] || $done['updated'] || $done['deleted'];
 if ($piped) {
     $backend = new Backend();
@@ -173,20 +178,38 @@ if ($piped) {
             $warnings[] = sprintf('%s: %s', $action, $said === '' ? 'no answer' : substr($said, 0, 200));
         }
     }
+}
+
+/* dummynet's own leftovers: the numbers it still holds that the model no longer has - this Apply's and those
+   an earlier one left - deleted after the filter reload and the cut (cut.py), or now at the removal */
+$earlier = json_decode((string)@file_get_contents($state . '/apply.json'), true);
+$leftover = array_values(array_unique(array_merge(array_values($done['deleted']), array_values(array_filter(
+    is_array($earlier['tidy'] ?? null) ? $earlier['tidy'] : [], 'is_int')))));
+$tidy = [];
+if ($leftover) {
     $numbers = [];
     foreach ((new TrafficShaper())->pipes->pipe->iterateItems() as $node) {
         $numbers[] = (int)(string)$node->number;
     }
     $held = dummynet($dnctl);
-    foreach ($done['deleted'] as $number) {
+    foreach ($leftover as $number) {
         if ($number > 0 && !in_array($number, $numbers, true) && in_array($number, $held, true)) {
-            $said = [];
-            exec(escapeshellarg($dnctl) . ' pipe ' . (int)$number . ' delete 2>&1', $said, $status);
-            if ($status !== 0) {
-                $warnings[] = sprintf('pipe %d stays in dummynet until a reboot: %s', $number, substr(implode(' ', $said), 0, 200));
-            }
+            $tidy[] = $number;
         }
     }
+    sort($tidy);
+}
+if ($mode === '--remove') {
+    foreach ($tidy as $number) {
+        $said = [];
+        exec(escapeshellarg($dnctl) . ' pipe ' . (int)$number . ' delete 2>&1', $said, $status);
+        if ($status !== 0) {
+            $warnings[] = sprintf('pipe %d stays in dummynet until a reboot: %s', $number, substr(implode(' ', $said), 0, 200));
+        }
+    }
+    $tidy = [];
+}
+if ($piped) {
     /* a pass names a pipe by its number, and dummynet drops what is sent to a number it does not hold: the
        page's Apply reloads the filter only when every pipe of a policy's is there */
     $held = dummynet($dnctl);
@@ -229,7 +252,7 @@ foreach ($after['policies'] as $uuid => $policy) {
     }
 }
 $record = ['at' => time(), 'mode' => $mode === '' ? 'apply' : ltrim($mode, '-'), 'status' => $errors ? 'failed' : 'ok',
-    'expected' => (object)$expected, 'before' => (object)loaded($pfctl)];
+    'expected' => (object)$expected, 'before' => (object)loaded($pfctl), 'tidy' => $tidy];
 if (!is_dir($state)) {
     @mkdir($state, 0750, true);
 }
@@ -244,4 +267,4 @@ foreach (array_merge($changes, $notes, $warnings, $errors) as $line) {
 }
 /* failed: a pipe a rule would name is not in dummynet - the page's Apply then reloads no filter; a warning stops nothing */
 answer(['status' => $errors ? 'failed' : 'ok', 'enabled' => $in['enabled'], 'changes' => $changes, 'notes' => $notes,
-    'warnings' => $warnings, 'errors' => $errors, 'shaper' => $piped, 'removed' => $removed]);
+    'warnings' => $warnings, 'errors' => $errors, 'shaper' => $piped, 'removed' => $removed, 'tidy' => $tidy]);

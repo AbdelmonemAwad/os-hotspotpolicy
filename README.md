@@ -83,16 +83,18 @@ writes a rule whose pipes it cannot find without them or disables it, and a pass
 destination blocked. A pipe of the plugin's no
 policy needs is taken out - unless one of the owner's own rules or queues names it, which makes it his.
 
-**Apply** makes, writes again or takes out each zone's pipes and reloads the shaper as its own page does;
-OPNsense's reload configures what `dnctl.conf` names and takes nothing away, so a pipe dummynet still holds
-whose number the model no longer has is deleted by that number. A pipe a rule would name that dummynet does
-not hold after it fails the Apply, and nothing more is done: dummynet drops what is sent to a pipe it does
-not have. Then the filter is reloaded, and then the cut: pf decides a connection when it opens, so each pass
-carries a label made from its zone, destination, family, pipes and tag, and Apply cuts every connection one
-of the plugin's passes made whose label no rule has now - a destination taken off, a limit set, changed or
-taken off, another tag, a policy or the plugin off - and, in a zone whose rules changed, every connection of
-its clients past this firewall that its rules did not make (one opened under the owner's rules before the
-zone had a policy). Never one to the firewall itself, to a broadcast, multicast or link-local address. A
+**Apply** makes, writes again or takes out each zone's pipes and reloads the shaper as its own page does. A
+pipe a rule would name that dummynet does not hold after it fails the Apply, and nothing more is done:
+dummynet drops what is sent to a pipe it does not have. OPNsense's reload configures what `dnctl.conf` names
+and takes nothing away, so a pipe dummynet still holds whose number the model no longer has is deleted by
+that number - last, after the filter reload and the cut, and only when no rule pf holds names it: before
+that the old rules still send their traffic to it. Then the filter is reloaded, and then the cut: pf
+decides a connection when it opens, so each pass carries a label made from its zone, destination, family,
+pipes and tag, and Apply cuts every connection one of the plugin's passes made whose label no rule has
+now (a destination taken off, a limit set, changed or taken off, another tag, a policy or the plugin off)
+and, in a zone whose rules changed, every connection of its clients past this firewall that its rules did
+not make (one opened under the owner's rules before the zone had a policy). Never one to the firewall
+itself, to a broadcast, multicast or link-local address. A
 connection is cut on every interface it crosses: the state the plugin's pass made and its way out, by label
 with pfctl's `-M`, then pf's states read again and whatever is left of a connection being cut killed by its
 id. A connection left its way out would come back at once if it is UDP (QUIC among it): the far end's next

@@ -46,6 +46,10 @@ The filter reload returns before pf may hold the new rules - os-quota's lab foun
 (2026-11-20) - so this first looks for the expected labels in `pfctl -sr`, a second at a time, LOOKS times
 at most, and cuts all the same if they do not come, saying so.
 
+Last, dummynet's leftovers: the pipes Apply took out of the Traffic Shaper's model that dummynet still holds
+(apply.json's "tidy"), deleted by number now that the old rules are gone and their connections cut - each
+one no rule pf holds names; one a rule still names stays for the next Apply, which lists it again.
+
     cut.py          after Apply's filter reload: apply.json says what the rules will be
     cut.py --all    the plugin's removal: every connection one of its passes made
 
@@ -65,6 +69,7 @@ import time
 
 STATE = os.environ.get('HOTSPOTPOLICY_STATE', '/var/db/os-hotspotpolicy')
 PFCTL = os.environ.get('HOTSPOTPOLICY_PFCTL', '/sbin/pfctl')
+DNCTL = os.environ.get('HOTSPOTPOLICY_DNCTL', '/sbin/dnctl')
 IFCONFIG = os.environ.get('HOTSPOTPOLICY_IFCONFIG', '/sbin/ifconfig')
 HWDROP = os.environ.get('HOTSPOTPOLICY_HWDROP', '/usr/local/opnsense/scripts/xgs/hwdrop.py')
 SLEEP = float(os.environ.get('HOTSPOTPOLICY_SLEEP', '1'))
@@ -76,6 +81,7 @@ UNKNOWN = 'unknown'
 PASS_LABEL = re.compile(r'^hsp-([0-9]{1,2})-[0-9a-f]{12}$')
 LOADED = re.compile(r'label "(hsp-([0-9]{1,2})-[0-9a-f]{12})"')
 RLABEL = re.compile(r', rlabel ([^,\s]+)')
+DNPIPE = re.compile(r'\bdn(?:pipe|queue)(?:\((\d+), (\d+)\)| (\d+))')     # as pfctl -sr prints them
 STATE_ID = re.compile(r'^\s+id: ([0-9a-fA-F]+) creatorid: ([0-9a-fA-F]+)')
 ENDPOINT_V6 = re.compile(r'^([0-9a-fA-F:.]+)\[(\d+)\]$')
 _left = []                  # hardware steps left at their deadline, while they still run
@@ -118,6 +124,36 @@ def labels_by_zone(data):
         if isinstance(labels, list):
             out[str(zone)] = {l for l in labels if isinstance(l, str) and PASS_LABEL.match(l)}
     return out
+
+
+def named_pipes():
+    """Every dummynet number a rule pf holds names, or None when its rules cannot be read."""
+    status, out = run([PFCTL, '-sr'])
+    if status != 0:
+        return None
+    return {int(n) for m in DNPIPE.findall(out) for n in m if n and n != '0'}
+
+
+def tidy(numbers, say):
+    """dummynet's leftovers deleted by number, each no rule pf holds names: the numbers deleted."""
+    numbers = sorted({n for n in numbers if isinstance(n, int) and 0 < n < 65536})
+    if not numbers:
+        return []
+    named = named_pipes()
+    if named is None:
+        say('pf\'s rules could not be read: pipes %s stay in dummynet for the next Apply' % ', '.join(map(str, numbers)))
+        return []
+    deleted = []
+    for number in numbers:
+        if number in named:
+            say('pipe %d stays in dummynet for the next Apply: a rule pf holds still names it' % number)
+            continue
+        code, said = run([DNCTL, 'pipe', str(number), 'delete'], timeout=30)
+        if code == 0:
+            deleted.append(number)
+        else:
+            say('pipe %d stays in dummynet: %s' % (number, ' '.join(said.split())[:200]))
+    return deleted
 
 
 def loaded():
@@ -479,13 +515,15 @@ def cut(everything=False, now=time.time):
     if left:
         say('%d states were not killed within %d s: their connections end on their own' % (left, KILL_DEADLINE))
     released = hardware(hw, 'release', groups, say)
+    tidied = [] if everything else tidy(plan.get('tidy') if isinstance(plan.get('tidy'), list) else [], say)
 
     if not everything:
         if not save(os.path.join(STATE, 'state.json'), {'applied': {z: sorted(l) for z, l in expected.items()},
                                                           'at': int(now()), 'cut': len(cutting)}):
             say('state.json could not be written: the next Apply cuts each zone\'s other connections again')
     result = {'status': 'ok', 'cut': len(cutting), 'zone_wide': wide, 'states': killed, 'dropped': dropped,
-              'released': released, 'zones': changed, 'waited': looks, 'settled': settled, 'notes': notes}
+              'released': released, 'zones': changed, 'waited': looks, 'settled': settled, 'tidied': tidied,
+              'notes': notes}
     return result
 
 
@@ -497,6 +535,10 @@ def line(result):
         text += ', %s dropped in hardware first' % result['dropped']
     if result.get('released') not in (None, 0):
         text += ', %s handed back to the host' % result['released']
+    if result.get('tidied'):
+        text += '; pipe%s %s deleted from dummynet, no rule naming %s' % (
+            '' if len(result['tidied']) == 1 else 's', ', '.join(map(str, result['tidied'])),
+            'it' if len(result['tidied']) == 1 else 'them')
     return text
 
 
@@ -508,7 +550,7 @@ def main(argv):
         result = {'status': 'failed', 'errors': ['the cut stopped: %s: %s' % (type(error).__name__, error)], 'cut': 0}
     try:
         syslog.openlog('hotspotpolicy', 0, syslog.LOG_USER)
-        if result.get('status') == 'ok' and (result['cut'] or result.get('notes')):
+        if result.get('status') == 'ok' and (result['cut'] or result.get('notes') or result.get('tidied')):
             syslog.syslog(syslog.LOG_NOTICE, line(result))
         for message in result.get('notes', []) + result.get('errors', []):
             syslog.syslog(syslog.LOG_NOTICE, message)
