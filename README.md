@@ -5,29 +5,237 @@
 </picture>
 
 <p align="center">
-  <img alt="status: planned" src="https://img.shields.io/badge/status-planned-lightgrey.svg?style=flat-square">
+  <img alt="status: written, not released" src="https://img.shields.io/badge/status-written%2C%20not%20released-lightgrey.svg?style=flat-square">
   <a href="https://github.com/AbdelmonemAwad/os-hotspotpolicy/actions/workflows/checks.yml"><img alt="checks on main" src="https://img.shields.io/github/actions/workflow/status/AbdelmonemAwad/os-hotspotpolicy/checks.yml?branch=main&amp;style=flat-square&amp;label=checks"></a>
   <a href="LICENSE"><img alt="licence: BSD-2-Clause" src="https://img.shields.io/badge/licence-BSD--2--Clause-blue.svg?style=flat-square"></a>
+  <a href="#what-is-tested"><img alt="OPNsense 26.7" src="https://img.shields.io/badge/OPNsense-26.7-d94f00.svg?style=flat-square"></a>
+  <a href="https://github.com/AbdelmonemAwad/opnsense-arabic"><img alt="the page in English and in Arabic" src="https://img.shields.io/badge/GUI-English%20%C2%B7%20Arabic-2da44e.svg?style=flat-square"></a>
   <a href="https://github.com/AbdelmonemAwad/os-xgs-npu"><img alt="part of os-xgs-npu" src="https://img.shields.io/badge/part%20of-os--xgs--npu-9a6700.svg?style=flat-square"></a>
 </p>
 
 # Hotspot Policy for OPNsense
 
-One policy per captive portal zone - rules, shaping and inspection - set in one place.
+One policy for each captive portal zone, set on one page: the destinations its logged-in clients may reach past this firewall, and how fast each of them may download and upload.
 
-> **Planned - nothing here runs yet.** This repository was opened on 2026-11-16 to hold
+> ~~**Planned - nothing here runs yet.** This repository was opened on 2026-11-16 to hold
 > Hotspot Policy as a plugin of its own. No code has been written or moved into it, and there is no
-> release.
+> release.~~
+>
+> **Written, not released (2026-11-20).** The first part is here: each zone's allowed destinations and
+> its limits per client. Inspection is a later part. Off by default. It has not run on an appliance
+> yet: what was run is under [What is tested](#what-is-tested), and **upload limits are not measured
+> yet** - in phase 0's lab an upload through such a limit stopped after its first second.
 
-## What it is to do
+<p align="center"><b>Contents:</b> <a href="#what-it-does">What it does</a> &middot; <a href="#on-an-xgs-appliance">On an XGS appliance</a> &middot; <a href="#what-it-does-not-do">What it does not do</a> &middot; <a href="#not-yet-and-why">Not yet, and why</a> &middot; <a href="#what-is-tested">What is tested</a> &middot; <a href="#installation">Installation</a> &middot; <a href="#updates">Updates</a> &middot; <a href="#where-it-fits">Where it fits</a> &middot; <a href="#licence">Licence</a></p>
 
-- a policy per zone, set on one page;
-- the zone's rules, shaping and Suricata settings applied from it;
-- what each zone applies, shown in one table.
+## What it does
+
+**Services: Captive Portal: Zone Policy** (XGS: Hotspot Policy, order 66, when os-xgs-npu is installed),
+one page, off by default. A policy per zone of Services: Captive Portal:
+
+- **where its clients may go** - the destinations its logged-in clients may reach past this firewall:
+  addresses, networks, interfaces' networks (`lan`, `opt1`), aliases, or `any` - everywhere past this
+  firewall, the owner's other networks too. Every other destination past it is blocked. This is
+  decided **before the owner's own firewall rules**: the policy is where a zone's clients' way past the
+  firewall is set;
+- **how fast** - a download and an upload limit per client, in Mbit/s with up to three decimals, from
+  0.1 to 4000 (dummynet's bandwidth is 32 bits of bit/s); empty is no limit. Each client's address is a
+  queue of its own;
+- **the firewall itself is never opened by a policy.** What a zone's clients reach on the firewall - its
+  web GUI, SSH, DNS, the portal's own pages - stays as the owner's rules, core's and the portal's make
+  it, whatever a network or an alias listed holds: a firewall address inside `lan`'s network, or in an
+  alias, is not opened by listing it.
+
+**The rules** are registered at every filter reload by the plugin's hook (`plugins.inc.d/hotspotpolicy.inc`,
+the way the portal registers its own), never written among the owner's rules, so turning the plugin off or
+removing it leaves nothing there. At priority 1000: after the portal's own - DNS and its pages at 1 and 2,
+its block of every client not logged in at 6 - and before every rule of the owner's, which start at 200000.
+They take the portal's table of the zone's logged-in clients, `<__captiveportal_zone_N>`, as their source,
+inbound on each of the zone's interfaces. For each allowed destination a *mark* - a block that is not quick,
+which tags what goes to that destination and decides nothing by itself - and then a *pass* that takes only
+what carries the tag and goes past the firewall (`to ! (self)`), with the zone's pipes; then one quick block
+of every other destination past the firewall. `any` is the pass alone. What goes to the firewall itself
+matches no quick rule of the plugin's and falls through to the rules that decided it before. pf keeps a tag
+set by a rule that is not the last to match, and a later rule's `tagged` reads it. Each rule names the
+plugin's page (`#ref`), so Firewall: Rules' lookup opens it. A zone with **Disable firewall rules** set gets
+nothing - the portal registers none of its own then, and the plugin's would stand alone - nor a zone that is
+off or gone, nor a second policy for a zone. A policy none of whose destinations can be named any more (an
+alias taken away) closes its zone: the block alone, said on the page.
+
+**The limits** are pipes in the Traffic Shaper's model, which Apply makes through its model as its own page's
+Add does: numbered from 10000 by its `newPipeNumber()`, masked per client - the download's by the
+destination, the upload's by the source - one pair for IPv4 and one for IPv6, as OPNsense's template writes
+one mask a pipe (`mask dst-ip /32`, `mask dst-ip6 /128`); their origin `HotspotPolicy` and their description
+naming the zone. A pass carries its family's pipes as OPNsense's own rule fields do (`shaper1`, `shaper2`),
+which OPNsense writes as `dnpipe (up, down)`: the first for what the client sends, the second for the
+replies. A download limit alone is written as pf takes it, `dnpipe (0, down)`, pipe 0 being none. The plugin
+records each pipe with the fingerprint of what it wrote: a pipe changed by hand on Firewall: Shaper is kept
+as it is and named in its policy's row, until the owner takes it back with the row's command, which makes it
+again as the policy says. A pipe that is gone, or switched off, is left out of its rule, never named: OPNsense
+writes a rule whose pipes it cannot find without them or disables it, and a pass disabled would leave its
+destination blocked. A pipe of the plugin's no
+policy needs is taken out - unless one of the owner's own rules or queues names it, which makes it his.
+
+**Apply** makes, writes again or takes out each zone's pipes and reloads the shaper as its own page does;
+OPNsense's reload configures what `dnctl.conf` names and takes nothing away, so a pipe dummynet still holds
+whose number the model no longer has is deleted by that number. A pipe a rule would name that dummynet does
+not hold after it fails the Apply, and nothing more is done: dummynet drops what is sent to a pipe it does
+not have. Then the filter is reloaded, and then the cut: pf decides a connection when it opens, so each pass
+carries a label made from its zone, destination, family, pipes and tag, and Apply cuts every connection one
+of the plugin's passes made whose label no rule has now - a destination taken off, a limit set, changed or
+taken off, another tag, a policy or the plugin off - and, in a zone whose rules changed, every connection of
+its clients past this firewall that its rules did not make (one opened under the owner's rules before the
+zone had a policy). Never one to the firewall itself, to a broadcast, multicast or link-local address. It
+first waits for pf to hold the new rules - the filter reload returns before pf may - a second at a time, 15
+times at most.
+
+**Removal** leaves the configuration as it was before the plugin: switched off, the filter reloaded without
+its rules, every connection its rules made cut, its pipes taken out of the Traffic Shaper's model and of
+dummynet - one the owner's own rules name is left - and its own section of config.xml, its policies with it.
+Not at an upgrade.
+
+## On an XGS appliance
+
+The coprocessor forwards a connection itself once it has taken it over, and a pipe does nothing to a
+connection in hardware. Phase 0 measured it on the second XGS 3300 (OPNsense 26.7.9_1, 2026-11-20), with a
+temporary rule of its own made as this plugin's passes are - from the zone's table of logged-in clients,
+through a pair of pipes masked per client - and a portal zone in hardware as os-xgs-npu places one by default:
+through a 10 Mbit/s upload pipe and a 20 Mbit/s download pipe, **3,623.9 Mbit/s up and 3,974.2 Mbit/s down**,
+the connection in hardware by its tenth second.
+
+So a pass with a pipe sets a pf tag - `hotspot_limit` by default, Settings' *Tag of limited connections* -
+and the page asks the owner to name it in **XGS: Settings, Never offloaded by a rule's tag**: os-xgs-npu then
+keeps every connection that carries it with the host. With the tag named, phase 0's download kept to its
+pipe - **19.4 of 20 Mbit/s**, and no flow of it in hardware. The plugin never changes XGS: Settings itself;
+its page says, in a fifth card and a line, whether the tag is named there. Without os-xgs-npu pf alone
+carries the traffic, and the page says so. A pass without a limit sets no tag: those connections go to
+hardware as any other.
+
+With os-xgs-npu, Apply's cut drops the connections on the coprocessor first, by os-xgs-npu's own `hwdrop.py`
+(5 s for it in a thread of its own, after which the pf cut goes on), and hands them back to the host after
+the pf states are killed, so pf decides their frames again. And every Apply reloads the filter, at which
+os-xgs-npu takes every connection out of the coprocessor (its hook, `xgs.inc`); each goes back to it as it
+carries traffic.
+
+## What it does not do
+
+- **Inspection** - the plan's later part, Suricata per zone.
+- **Destinations before login** - a walled garden: a policy applies to a zone's logged-in clients only, the
+  portal's table of them; what a client reaches before logging in is the portal's, its allowed addresses.
+- **Ports** - a destination is an address, a network, an interface's network or an alias; not a port.
+- **The firewall itself** - never opened, never blocked: the owner's rules decide it.
+- **XGS: Settings** - never written; nor a zone kept with the host other than by the tag the owner names.
+- **High availability** - the plugin's settings are not offered to XMLRPC sync.
+- **dummynet and ipfw** - loaded by OPNsense's shaper reload when the first pipe is made, and left loaded
+  at the removal, as OPNsense leaves them: the portal's accounting uses ipfw too.
+
+## Not yet, and why
+
+- **Upload limits are not measured yet.** In phase 0's lab on the second XGS 3300 the upload through its
+  10 Mbit/s pipe on the host's path stopped after its first second - 0.0 Mbit/s over 30 s, with the tag and
+  with the coprocessor's flow maker off alike - while the download kept to its pipe. The upload is the
+  direction that comes in on the zone's port. The cause is not found yet; the lab's points for this plugin
+  measure it again before an upload limit is said to hold.
+- **Nothing of this plugin has run on an appliance yet**: its own rules, pipes, cut and page - the lab's
+  points. Phase 0's figures above are its lab's, with its own rule.
+- **The XGS 136** - phase 0's steps on it (B0-B2) have not run.
+- **IPv6 limits, many clients behind one pipe** - not measured.
+- **os-xgs-npu keeping a pf rule with a pipe with the host by itself** - phase 0's other way (`flow_exclude`
+  does that today for the Traffic Shaper's own ipfw rules only, not for a pf rule's `dnpipe`): a change of
+  os-xgs-npu's, with its own pull request; until then the tag.
+
+## What is tested
+
+On 2026-11-20, from this branch, away from an appliance - the checks, run under Python 3.14, PHP 8.5 and
+node 24:
+
+- **the rules and the pipes** - `tools/test-rules.php`, 75 checks: config.xml read as OPNsense hands it over,
+  one row or many or none; a limit's bounds; each kind of destination and each refusal - the firewall
+  itself, an interface's address of it, a /0 network, a port alias, a name that is none - and a list's own
+  faults; a pipe's fingerprint and fields; every way Apply plans the pipes - new, the same, a limit changed,
+  edited by hand and kept, taken back, gone and made again, not needed, the owner's by a reference or by its
+  origin, a policy gone, the plugin off; and the rules - none while off, `any` as passes alone, a list as a
+  mark and a pass per destination and family then the block, the pipes as `shaper1` and `shaper2` or as
+  `dnpipe (0, down)`, the tag only on a pass with a pipe, a pipe off or gone left out, the labels and what
+  changes them, a zone off, gone, without its rules or taken, a policy closed, priority 1000;
+- **the firewall hook** - `tools/test-firewall-hook.py`, 30 checks: every rule registered through
+  `registerFilterRule()` on OPNsense 26.7, 26.7.3 to 26.7.8 and 27.1's method names, nothing while off,
+  without the library or when a rule is refused; and what the rules do by pf's own way of choosing to a
+  packet from each kind of host to each kind of destination - an allowed one passed through its family's
+  pipes with the tag, any other past the firewall blocked, the firewall's own addresses inside an allowed
+  network **never decided by the plugin's rules**, anyone else's traffic not touched;
+- **the rules as OPNsense writes them** - `tools/test-render.php`, 11 checks: the same rules turned into pf's
+  text by OPNsense's own `Rule.php` and `FilterRule.php`, those of opnsense/core 26.7.9 (fetched by the
+  checks at that tag) and of the 26.7 tree the project keeps: no rule commented out, each keyword where it
+  belongs, `dnpipe (10002, 10000)`, `dnpipe (0, 10000)`, an alias as its macro, an interface's network as pf's
+  dynamic one;
+- **Apply and the page's status** - `tools/test-apply.php`, 27 checks: `apply.php` and `status.php` with
+  stand-ins of OPNsense's models, configd, pfctl and dnctl - four pipes made and recorded, saved once, the
+  shaper reloaded, Apply again changing nothing, a limit changed in place, a pipe by hand kept and taken
+  back, a limit cleared out of the model and of dummynet, a pipe dummynet does not hold failing the Apply, a
+  refusal saving nothing, the removal's steps; the status of each policy, applied or not, its clients, its
+  pipes by hand, the tag against XGS: Settings';
+- **the cut** - `tools/test-cut.py`, 27 checks: pf's states as OPNsense 26.7 prints them
+  (`tools/fixtures/states-26.7.txt`, every address a documentation one), the firewall's addresses from
+  ifconfig; each kind of connection cut or kept, a changed zone's and a closed one's, in hardware first and
+  handed back through a stand-in of os-xgs-npu's `hwdrop.py`, a hardware step past its deadline, without it,
+  the wait for pf, the removal's `--all`, nothing to go by;
+- **the model** - `tools/test-model.php`, 19 checks: each refusal on its field, a zone's second policy, a
+  policy not changed not judged again, the model's XML in step with the library;
+- **the page's API** - `tools/test-mvc.php`, 26 checks: Apply's order, nothing after a failed first step,
+  taking back with its id quoted, a save that cannot touch a policy's record of its pipes, an answer that is
+  no object;
+- **the page's script** - `tools/test-page.py`, 26 checks, under node with a stand-in jQuery: the cards and
+  the fifth, each quiet line, the formatters, taking back, Apply, and that nothing on the page says an upload
+  limit holds;
+- **the installation** - `tools/test-install.py`, 32 checks, in a temporary root: every file laid down with
+  its mode and taken away, the menu, nothing copied with a syntax error, Apply's order and its stop, the
+  removal's order while the scripts are there, nothing done in an upgrade, every configd action asked for
+  there;
+- **the self-update** - `tools/test-self-update.py`, 45 checks, as os-blocklists has it;
+- **the strings** - `tools/check-strings.py`: each of the 94 strings the GUI shows is in `source.json`; 23
+  have their Arabic in opnsense-arabic already, the other 71 wait for it there;
+- **the rest** - every installed file removed by the uninstaller (`tools/check-uninstall.sh`), `php -l`,
+  `py_compile` and pyflakes, `sh -n`, XML and JSON, nothing private, no Arabic in the code, the copyright
+  line; and, by hand, the page kit (kit).
+
+Not tested: anything on an appliance or a plain OPNsense (above); OPNsense's models themselves - the tests
+give stand-ins of them.
+
+## Installation
+
+It is not in the OPNsense plugin repository, so there is no `pkg install os-hotspotpolicy`, and there is
+no release yet.
+
+**From a checkout** of this repository, on the firewall, as root:
+
+```sh
+sh install/install.sh
+```
+
+It checks the PHP with `php -l` and the Python with `py_compile` before anything is copied, copies `src/`
+onto `/usr/local`, puts the page in the menu (`place-menu.sh`: XGS with os-xgs-npu, Services: Captive
+Portal without) and runs the page's Apply: off by default, so nothing is registered and no pipe is made
+until it is turned on in Settings and applied. Safe to run again: the settings in config.xml and the pipes
+are kept, and a policy in force is applied again on the new code.
+
+`sh install/uninstall.sh` removes it as described under [What it does](#what-it-does): the configuration as
+it was before the plugin.
+
+**From a package**, once there is a release: `tools/make-package.sh` builds it on a firewall, and
+`release.yml` in a FreeBSD virtual machine for each release, as os-blocklists does.
+
+## Updates
+
+As os-blocklists: taken by hand, to this repository's **releases** - from **XGS: Updates**, its *Plugins*
+tab, where an os-xgs-npu that lists this plugin is installed, or by running
+`/usr/local/opnsense/scripts/hotspotpolicy/self-update.py` (`check` to ask). A release is installed only as
+its owner signed it (`release.json` and its Ed25519 signature, the public key in `release-keys/`), only
+forward, by the `install/install.sh` it carries. No cron entry runs it.
 
 ## Where it fits
 
-It is one part of the [os-xgs-npu](https://github.com/AbdelmonemAwad/os-xgs-npu) project, which puts OPNsense on Sophos XGS hardware, and works the way its other plugins do: changes by pull request, a release installed from **XGS: Updates**, its Arabic in [opnsense-arabic](https://github.com/AbdelmonemAwad/opnsense-arabic)'s catalogue.
+It is one part of the [os-xgs-npu](https://github.com/AbdelmonemAwad/os-xgs-npu) project, which puts OPNsense on Sophos XGS hardware, and works the way its other plugins do: changes by pull request, a release installed from **XGS: Updates**, its Arabic in [opnsense-arabic](https://github.com/AbdelmonemAwad/opnsense-arabic)'s catalogue. It installs the same on a plain OPNsense, where pf alone carries every connection. OPNsense's own Services: Captive Portal, Firewall: Rules and Firewall: Shaper are left as they are: the plugin adds rules beside them and pipes among the Shaper's own.
 
 ## Licence
 

@@ -18,5 +18,5 @@
   <rect x="80" y="96" width="4" height="108" rx="2" fill="#E3B341"/>
   <text x="108" y="140" font-family="ui-sans-serif,-apple-system,Segoe UI,Inter,Helvetica,Arial,sans-serif" font-size="54" font-weight="700" fill="#E6EDF3" letter-spacing="-1">os-hotspotpolicy</text>
   <text x="110" y="182" font-family="ui-sans-serif,-apple-system,Segoe UI,Inter,Helvetica,Arial,sans-serif" font-size="22" font-weight="500" fill="#8B949E">One policy for each captive portal zone</text>
-  <text x="110" y="216" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="15" fill="#6E7681">rules &#183; shaping &#183; inspection &#183; set in one place &#183; planned OPNsense plugin</text>
+  <text x="110" y="216" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="15" fill="#6E7681">destinations &#183; limits per client &#183; one page &#183; planned OPNsense plugin</text>
 </svg>

@@ -21,5 +21,5 @@ with no backports.
 
 ## Worth knowing before you report
 
-- A class that lets one host starve the others, or that the page shows other than it is applied, is a problem - report it here.
+- A policy that lets a zone's client reach the firewall itself, or a destination its policy does not list, a pipe of the owner's written over or taken out, or the page showing other than what is in force, is a problem - report it here.
 - **Never send a configuration backup.** It holds keys and passwords.
