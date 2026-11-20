@@ -173,7 +173,7 @@ namespace {
     }
 
     Config::$config = [
-        'interfaces' => ['lan' => [], 'opt1' => []],
+        'interfaces' => ['lan' => ['ipaddr' => '192.0.2.1'], 'opt1' => []],
         'OPNsense' => ['Firewall' => ['Alias' => ['aliases' => ['alias' => [
             ['name' => 'servers', 'type' => 'network'], ['name' => 'webports', 'type' => 'port']]]]]],
     ];
@@ -205,6 +205,9 @@ namespace {
         ['policies.policy.u1.destinations', 'webports is an alias of ports, not of addresses.'],
         ['policies.policy.u1.destinations', 'nosuch is not an address, a network, an interface\'s network or an alias.'],
     ], 'each refused destination told on Destinations, by name, why - got ' . json_encode($got));
+    check(told(['u1' => row(['destinations' => '192.0.2.1,lan'])]) === [['policies.policy.u1.destinations',
+        '192.0.2.1 is an address of this firewall: what a zone\'s clients reach on the firewall itself stays as your own rules make it.']],
+        'the firewall\'s own address typed: told, as lanip is');
     check(told(['u1' => row(['destinations' => 'any,lan'])]) ===
         [['policies.policy.u1.destinations', 'any stands alone: it holds every other destination past this firewall.']],
         'any beside another destination: told');

@@ -86,7 +86,9 @@ function config(array $change = [])
     $record = 'down4=' . D4 . ':' . hashed($pipes[0]) . ',down6=' . D6 . ':' . hashed($pipes[1]) . ',up4=' . U4 . ':' .
         hashed($pipes[2]) . ',up6=' . U6 . ':' . hashed($pipes[3]);
     $config = [
-        'interfaces' => ['lan' => ['if' => 'igb1'], 'opt1' => ['if' => 'igb2'], 'opt2' => ['if' => 'igb3']],
+        'interfaces' => ['lan' => ['if' => 'igb1', 'ipaddr' => '192.0.2.1', 'ipaddrv6' => '2001:db8::1'],
+            'opt1' => ['if' => 'igb2', 'ipaddr' => 'dhcp', 'ipaddrv6' => 'track6'], 'opt2' => ['if' => 'igb3']],
+        'virtualip' => ['vip' => ['mode' => 'ipalias', 'interface' => 'lan', 'subnet' => '192.0.2.10', 'subnet_bits' => '25']],
         'syslog' => [],
         'OPNsense' => [
             'HotspotPolicy' => [
@@ -189,6 +191,15 @@ same(Rules::destinations(['any', 'lan'], $aliases, $ifs)['list'], 'alone', 'a li
 same(Rules::destinations(['lan', 'lan'], $aliases, $ifs)['list'], 'twice', 'a list: one entry twice');
 same(Rules::destinations(array_map(function ($i) { return '198.51.100.' . $i; }, range(1, 51)), $aliases, $ifs)['list'], 'many',
     'a list: more than 50');
+same($in['own'], ['192.0.2.1', '2001:db8::1', '192.0.2.10'],
+    'read: the firewall\'s own addresses config.xml gives - an interface\'s, a virtual IP - not dhcp or track6');
+same(array_map(function ($entry) use ($aliases, $ifs, $in) {
+    return Rules::destination($entry, $aliases, $ifs, $in['own'])['error'] ?? 'none';
+}, ['192.0.2.1', '2001:DB8:0::1', '192.0.2.10', '192.0.2.11', '2001:db8::2']), ['self', 'self', 'self', 'none', 'none'],
+    'destinations refused: the firewall\'s own address typed, an interface\'s or a virtual IP, however IPv6 is written');
+$typed = Rules::build(Rules::read(config(['OPNsense' => ['HotspotPolicy' => ['policies' => ['policy' => [
+    'destinations' => '198.51.100.0/24,192.0.2.1']]]]])));
+same($typed['policies'][P1]['skipped'], ['192.0.2.1' => 'self'], 'the rules: the firewall\'s own address typed left out, and said');
 $mixed = Rules::destinations(['lan', 'nosuch', 'lanip'], $aliases, $ifs);
 same([$mixed['list'], array_keys($mixed['destinations']), $mixed['errors']], [null, ['lan'], ['nosuch' => 'unknown', 'lanip' => 'self']],
     'a list: each entry judged on its own');

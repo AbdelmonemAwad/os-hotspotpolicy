@@ -49,7 +49,7 @@ class HotspotPolicy extends BaseModel
             $at = 'policies.policy.' . $uuid . '.';
             if ($validateFullModel || $row->destinations->isFieldChanged()) {
                 $entries = array_values(array_filter(array_map('trim', explode(',', (string)$row->destinations)), 'strlen'));
-                $checked = Rules::destinations($entries, $known['aliases'], $known['interfaces']);
+                $checked = Rules::destinations($entries, $known['aliases'], $known['interfaces'], $known['own']);
                 foreach ($checked['errors'] as $entry => $why) {
                     $messages->appendMessage(new Message(sprintf($this->refusal($why), $entry), $at . 'destinations'));
                 }

@@ -187,6 +187,7 @@ class Rules
             'aliases' => [],
             'interfaces' => [],
             'devices' => [],
+            'own' => [],
             'pipes' => [],
             'references' => [],
             // as the portal logs its own: the default pass and block rules' logging settings
@@ -231,7 +232,14 @@ class Rules
                 if (preg_match('/^[A-Za-z][A-Za-z0-9_.]{0,14}$/', $device)) {
                     $in['devices'][$name] = $device;
                 }
+                // its own addresses where config.xml gives them (not dhcp, track6...), as lanip is refused
+                foreach (['ipaddr', 'ipaddrv6'] as $field) {
+                    self::own($in, self::text($row, $field));
+                }
             }
+        }
+        foreach (self::rows(self::path($config, ['virtualip', 'vip'])) as $row) {
+            self::own($in, self::text($row, 'subnet'));
         }
         foreach (self::rows(self::path($config, ['OPNsense', 'TrafficShaper', 'pipes', 'pipe'])) as $row) {
             $pipe = ['uuid' => strtolower(self::uuid($row))];
@@ -254,6 +262,23 @@ class Rules
             self::refer($in, self::text($row, 'pipe'), 'a queue of Firewall: Shaper');
         }
         return $in;
+    }
+
+    private static function own(array &$in, $address)
+    {
+        $address = self::address($address);
+        if ($address !== null && !in_array($address, $in['own'], true)) {
+            $in['own'][] = $address;
+        }
+    }
+
+    /**
+     * An address as one form of it, so 2001:DB8::1 and 2001:db8:0::1 are the same; null for none.
+     */
+    private static function address($text)
+    {
+        $packed = filter_var($text, FILTER_VALIDATE_IP) !== false ? @inet_pton($text) : false;
+        return $packed === false ? null : inet_ntop($packed);
     }
 
     private static function refer(array &$in, $uuid, $what)
@@ -285,10 +310,11 @@ class Rules
 
     /**
      * What a destination entry is: ['kind' => any|host|net|interface|alias, 'to' => what a rule's 'to' takes,
-     * 'families' => [...]], or ['error' => why not] - self (the firewall itself), zero (a /0 network: any is
-     * that, past this firewall), port (a port alias), unknown.
+     * 'families' => [...]], or ['error' => why not] - self (the firewall itself: its own word, an interface's
+     * address of it, or one of $own, the addresses config.xml gives it), zero (a /0 network: any is that, past
+     * this firewall), port (a port alias), unknown.
      */
-    public static function destination($entry, array $aliases, array $interfaces)
+    public static function destination($entry, array $aliases, array $interfaces, array $own = [])
     {
         $entry = trim((string)$entry);
         if ($entry === 'any') {
@@ -302,6 +328,9 @@ class Rules
             return ['kind' => 'interface', 'to' => $entry, 'families' => ['inet', 'inet6']];
         }
         if (filter_var($entry, FILTER_VALIDATE_IP) !== false) {
+            if (in_array(self::address($entry), $own, true)) {
+                return ['error' => 'self'];
+            }
             return ['kind' => 'host', 'to' => $entry, 'families' => [strpos($entry, ':') === false ? 'inet' : 'inet6']];
         }
         $parts = explode('/', $entry);
@@ -331,7 +360,7 @@ class Rules
      * [entry => why], list => why the list is wrong as a whole or null] - empty (none), alone (any beside
      * another), many (past DESTINATIONS_MAX), twice (one entry two times).
      */
-    public static function destinations(array $entries, array $aliases, array $interfaces)
+    public static function destinations(array $entries, array $aliases, array $interfaces, array $own = [])
     {
         $out = ['destinations' => [], 'errors' => [], 'list' => null];
         if (!$entries) {
@@ -344,7 +373,7 @@ class Rules
             $out['list'] = 'twice';
         }
         foreach ($entries as $entry) {
-            $found = self::destination($entry, $aliases, $interfaces);
+            $found = self::destination($entry, $aliases, $interfaces, $own);
             if (isset($found['error'])) {
                 $out['errors'][$entry] = $found['error'];
             } else {
@@ -593,7 +622,7 @@ class Rules
             $zoneid = $zone['zoneid'];
             $table = '<__captiveportal_zone_' . $zoneid . '>';
             $name = self::zoneName($zone);
-            $checked = self::destinations($policy['destinations'], $in['aliases'], $in['interfaces']);
+            $checked = self::destinations($policy['destinations'], $in['aliases'], $in['interfaces'], $in['own']);
             $state['skipped'] = $checked['errors'];
             $dests = $checked['list'] === 'alone' ? ['any' => self::destination('any', [], [])] : $checked['destinations'];
             if (!$dests) {
