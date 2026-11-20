@@ -1,0 +1,22 @@
+Hotspot Policy gives each captive portal zone one policy, set on one
+page: the destinations its logged-in clients may reach past this
+firewall, and how fast each of them may download and upload. Its rules
+are registered with the firewall before the owner's own, never among
+them: for each allowed destination a pass past the firewall, then a
+block of every other destination past it. What a client reaches on the
+firewall itself stays as the owner's rules make it. Each limit is per
+client: pipes in the Traffic Shaper that the plugin makes, marks as its
+own and never writes over once the owner has changed them by hand. An
+Apply cuts the connections a changed policy no longer allows. Where
+os-xgs-npu is installed, the rules that carry a limit set a tag that
+XGS: Settings, Never offloaded by a rule's tag, can name, which keeps
+those connections with the host, and connections are cut on the
+coprocessor first. Not measured with this plugin on an appliance yet;
+upload limits are not measured yet. Off by default.
+
+Plugin Changelog
+================
+
+1.0.0
+
+* Initial release

@@ -1,0 +1,42 @@
+#!/bin/sh
+#-
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+#
+# Remove the Hotspot Policy plugin and leave the configuration as it was before it (settled point
+# nq11b): the plugin switched off in config.xml, so the filter reload that follows registers none of
+# its rules; every connection its rules made cut - on the coprocessor first where os-xgs-npu is
+# installed - so none goes on through a pipe about to go; its pipes taken out of the Traffic Shaper's
+# model and of dummynet - one the owner's own rules name is left, his - and its own section of
+# config.xml; then its files and its state. Each step through configd while the scripts it runs are here.
+
+configctl hotspotpolicy off > /dev/null 2>&1 || true
+configctl filter reload skip_alias > /dev/null 2>&1 || true
+configctl hotspotpolicy cutall > /dev/null 2>&1 || true
+REMOVED=$(configctl hotspotpolicy remove 2> /dev/null || true)
+
+# the hook, then everything else src/ lays down
+rm -f /usr/local/etc/inc/plugins.inc.d/hotspotpolicy.inc
+rm -rf /usr/local/share/os-hotspotpolicy
+rm -f /usr/local/opnsense/service/conf/actions.d/actions_hotspotpolicy.conf
+rm -rf /usr/local/opnsense/scripts/hotspotpolicy
+# the menu file place-menu.sh wrote, which is not one of src/'s files
+rm -f /usr/local/opnsense/mvc/app/models/OPNsense/HotspotPolicy/Menu/Menu.xml
+rmdir /usr/local/opnsense/mvc/app/models/OPNsense/HotspotPolicy/Menu 2>/dev/null || true
+rm -rf /usr/local/opnsense/mvc/app/models/OPNsense/HotspotPolicy
+rm -rf /usr/local/opnsense/mvc/app/controllers/OPNsense/HotspotPolicy
+rm -rf /usr/local/opnsense/mvc/app/views/OPNsense/HotspotPolicy
+rm -rf /usr/local/opnsense/mvc/app/library/OPNsense/HotspotPolicy
+# Apply's records
+rm -rf /var/db/os-hotspotpolicy
+service configd restart > /dev/null
+# PHP keeps them in its own temporary directory on 26.7 (/var/lib/php/tmp); /tmp is where they were
+rm -f /var/lib/php/tmp/opnsense_menu_cache.xml /var/lib/php/tmp/opnsense_acl_cache.json \
+    /tmp/opnsense_menu_cache.xml /tmp/opnsense_acl_cache.json
+# the filter without the hook
+configctl filter reload skip_alias > /dev/null 2>&1 || true
+
+case "${REMOVED}" in
+*'"status":"ok"'*) echo "Hotspot Policy removed, with its settings and its pipes" ;;
+*) echo "Hotspot Policy removed; its pipes or settings could not all be taken out: ${REMOVED}" ;;
+esac
