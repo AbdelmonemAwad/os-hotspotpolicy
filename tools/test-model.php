@@ -12,7 +12,8 @@
  * What is checked: a policy as it should be passes; each refused destination told on the field, with the
  * entry in what it says - the firewall itself, an interface's address of it, a /0 network, a port alias,
  * a name that is none; a list's faults - any beside another, one twice, more than 50; a limit past its
- * bounds; a second policy for a zone told on its zone; a policy not changed not judged again, unless the
+ * bounds; a second policy for a zone told on its zone, wherever the one changed stands in the list, its zone
+ * or its switch changed; a policy not changed not judged again, unless the
  * whole model is (an alias taken away later must not keep another policy from being saved); and the
  * model's own XML in step with what library Rules reads - its mount, its fields, its defaults (off, the tag
  * hotspot_limit), the masks of the tag and the limits.
@@ -215,8 +216,17 @@ namespace {
     $limit = 'Mbit/s per client, from 0.1 to 4000, or empty for no limit.';
     check(told(['u1' => row(['download' => '0.05', 'upload' => '4001'])]) === [['policies.policy.u1.download', $limit],
         ['policies.policy.u1.upload', $limit]], 'limits past their bounds: each told on its own field');
-    check(told(['u1' => row(), 'u2' => row(['destinations' => 'any'])]) ===
-        [['policies.policy.u2.zone', 'This zone has a policy already.']], 'a second policy for a zone: told on its zone');
+    $twice = 'This zone has a policy already.';
+    check(told(['u1' => row(['changed' => false]), 'u2' => row(['destinations' => 'any'])]) ===
+        [['policies.policy.u2.zone', $twice]], 'a second policy for a zone: told on its zone');
+    check(told(['u1' => row(['changed' => ['zone']]), 'u2' => row(['changed' => false])]) === [['policies.policy.u1.zone', $twice]],
+        'a policy higher in the list moved to the zone of one below it: told, though it comes first - the hook would give '
+        . 'it the zone and take it from the other with no word');
+    check(told(['u1' => row(['changed' => false]), 'u2' => row(['enabled' => '1', 'changed' => ['enabled']]),
+        'u3' => row(['zone' => 'Z2', 'changed' => false])]) === [['policies.policy.u2.zone', $twice]],
+        'a policy switched on in a zone another has: told; a policy of another zone not');
+    check(told(['u1' => row(), 'u2' => row(['changed' => false])], true) === [['policies.policy.u2.zone', $twice]],
+        'the whole model judged: every policy after a zone\'s first told');
     check(told(['u1' => row(), 'u2' => row(['zone' => 'Z2'])]) === [], 'two zones, a policy each: nothing said');
     $stale = ['u1' => row(['destinations' => 'gone_alias', 'changed' => false]), 'u2' => row(['zone' => 'Z2'])];
     check(told($stale) === [], 'a policy not changed is not judged again: one whose alias was taken away later does not keep '

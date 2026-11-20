@@ -20,20 +20,33 @@ class HotspotPolicy extends BaseModel
      * Rules' bounds; and no other policy for its zone. Only what was changed is judged, unless the whole
      * model is: an alias taken away after a policy named it must not keep another policy from being saved.
      * Each said on the field it is about, so the dialog shows it where it belongs.
+     *
+     * One policy a zone: the zones are gathered first, and every policy that shares its zone with another
+     * is told when its own zone or switch is what changed - wherever it stands in the list. The hook gives
+     * a zone to its first policy switched on, so a policy higher in the list moved to a zone that has one
+     * would otherwise take the zone from it with no word.
      */
     public function performValidation($validateFullModel = false)
     {
         $messages = parent::performValidation($validateFullModel);
         $known = Rules::read(Config::getInstance()->toArray());
-        $zones = [];
+        $byZone = [];
         foreach ($this->policies->policy->iterateItems() as $uuid => $row) {
             $zone = strtolower((string)$row->zone);
-            $first = $zone === '' || !isset($zones[$zone]);
-            $zones[$zone] = true;
-            $at = 'policies.policy.' . $uuid . '.';
-            if (!$first && ($validateFullModel || $row->zone->isFieldChanged())) {
-                $messages->appendMessage(new Message(gettext('This zone has a policy already.'), $at . 'zone'));
+            if ($zone !== '') {
+                $byZone[$zone][] = [$uuid, $row];
             }
+        }
+        foreach ($byZone as $rows) {
+            foreach (count($rows) > 1 ? $rows : [] as $i => list($uuid, $row)) {
+                if ($validateFullModel ? $i > 0 : ($row->zone->isFieldChanged() || $row->enabled->isFieldChanged())) {
+                    $messages->appendMessage(new Message(gettext('This zone has a policy already.'),
+                        'policies.policy.' . $uuid . '.zone'));
+                }
+            }
+        }
+        foreach ($this->policies->policy->iterateItems() as $uuid => $row) {
+            $at = 'policies.policy.' . $uuid . '.';
             if ($validateFullModel || $row->destinations->isFieldChanged()) {
                 $entries = array_values(array_filter(array_map('trim', explode(',', (string)$row->destinations)), 'strlen'));
                 $checked = Rules::destinations($entries, $known['aliases'], $known['interfaces']);
