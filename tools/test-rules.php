@@ -243,6 +243,23 @@ same([array_values(array_filter(array_map(function ($k) { return $k[3] === 'by_h
 $plan = Rules::plan(Rules::read($edited), [P1]);
 same([array_map(function ($c) { return [$c[1], $c[3]]; }, $plan['create']), $plan['delete']],
     [[['up4', 'reclaimed']], [U4 => 'not needed']], 'Apply\'s plan: taken back - a new pipe made, the edited one taken out');
+$idle = $edited;
+$idle['OPNsense']['HotspotPolicy']['policies']['policy']['enabled'] = '0';
+$plan = Rules::plan(Rules::read($idle));
+same([$plan['hold'], $plan['left'], array_keys($plan['delete'])], [[[P1, 'up4', U4]],
+    [U4 => ['changed by hand, its policy does not use it now']], [D4, D6, U6]],
+    'Apply\'s plan: a pipe changed by hand whose policy is off - kept as it is in its record, named, not taken out; the '
+    . 'others taken out');
+$plan = Rules::plan(Rules::read($idle), [P1]);
+same([$plan['hold'], array_keys($plan['delete'])], [[], [D4, D6, U4, U6]],
+    'Apply\'s plan: taken back while its policy is off - taken out, as the policy says');
+$plan = Rules::plan(Rules::read($idle), [], true);
+same([$plan['hold'], array_keys($plan['delete'])], [[], [D4, D6, U4, U6]],
+    'Apply\'s plan: the plugin\'s removal - every pipe of its own taken out, the one changed by hand among them');
+$plan = Rules::plan(Rules::read(array_replace_recursive($edited, ['OPNsense' => ['HotspotPolicy' => ['policies' => ['policy' => [
+    'upload' => '']]]]])));
+same([$plan['hold'], array_keys($plan['delete'])], [[[P1, 'up4', U4]], [U6]],
+    'Apply\'s plan: the limit of a pipe changed by hand cleared - that pipe kept, its other family\'s taken out');
 $referenced = $edited;
 $referenced['OPNsense']['Firewall']['Filter']['rules']['rule']['shaper1'] = U4;
 $plan = Rules::plan(Rules::read($referenced), [P1]);

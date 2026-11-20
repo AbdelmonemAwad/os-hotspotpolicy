@@ -80,8 +80,10 @@ records each pipe with the fingerprint of what it wrote: a pipe changed by hand 
 as it is and named in its policy's row, until the owner takes it back with the row's command, which makes it
 again as the policy says. A pipe that is gone, or switched off, is left out of its rule, never named: OPNsense
 writes a rule whose pipes it cannot find without them or disables it, and a pass disabled would leave its
-destination blocked. A pipe of the plugin's no
-policy needs is taken out - unless one of the owner's own rules or queues names it, which makes it his.
+destination blocked. A pipe of the plugin's no policy needs is taken out - unless one of the owner's own
+rules or queues names it, which makes it his, or it was changed by hand: then it stays as he made it, named
+in its policy's row, whether the policy, its zone or the plugin is off or its limit cleared, until he takes
+it back or deletes it. Only the removal takes it out.
 
 **Apply** makes, writes again or takes out each zone's pipes and reloads the shaper as its own page does. A
 pipe a rule would name that dummynet does not hold after it fails the Apply, and nothing more is done:

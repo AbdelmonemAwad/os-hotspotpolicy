@@ -139,7 +139,7 @@ $in = Rules::read(Config::getInstance()->toArray());
 if ($mode === '--remove') {
     $in['enabled'] = false;
 }
-$plan = Rules::plan($in, $reclaim);
+$plan = Rules::plan($in, $reclaim, $mode === '--remove');
 $shaper = new TrafficShaper();
 $mine = new HotspotPolicy();
 $done = Pipes::carry($plan, $in, $shaper, $mine);

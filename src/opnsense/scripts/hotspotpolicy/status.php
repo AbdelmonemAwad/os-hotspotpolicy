@@ -76,6 +76,11 @@ foreach ($plan['keep'] as $k) {
     $pipes[$k[0]][$k[1]] = ['number' => (int)$pipe['number'], 'state' => $k[3] === 'by_hand' ?
         ($pipe['enabled'] === '1' ? 'by_hand' : 'off') : 'ok'];
 }
+foreach ($plan['hold'] as $h) {
+    /* changed by hand, its policy does not use it now: kept as it is, named in its row until taken back */
+    $pipe = $in['pipes'][$h[2]];
+    $pipes[$h[0]][$h[1]] = ['number' => (int)$pipe['number'], 'state' => $pipe['enabled'] === '1' ? 'by_hand' : 'off'];
+}
 $orphans = count($plan['delete']);
 
 $policies = [];

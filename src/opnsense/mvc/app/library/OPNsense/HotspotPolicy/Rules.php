@@ -499,11 +499,15 @@ class Rules
      * until the owner asks for it back ($reclaim, the policies' uuids): then it goes and a new one is made, as
      * the plugin makes it. A pipe of the plugin's - its origin, or a policy's record - that no policy uses
      * now is taken out, unless something else names it - one of the owner's rules or queues, or its origin
-     * changed by hand: that one is left where it is, the owner's now.
+     * changed by hand: that one is left where it is, the owner's now. A pipe changed by hand that its policy
+     * does not use now - the policy, its zone or the plugin off, its limit cleared - is not taken out either:
+     * it stays as he made it, in its policy's record ($out['hold']) and named, until he takes it back or
+     * deletes it (nq7: not written over until the owner asks). Only the plugin's removal ($removal) takes
+     * every pipe of its own (nq11b).
      */
-    public static function plan(array $in, array $reclaim = [])
+    public static function plan(array $in, array $reclaim = [], $removal = false)
     {
-        $out = ['create' => [], 'update' => [], 'keep' => [], 'delete' => [], 'left' => []];
+        $out = ['create' => [], 'update' => [], 'keep' => [], 'delete' => [], 'left' => [], 'hold' => []];
         $used = [];
         $recorded = [];
         $taken = [];
@@ -536,6 +540,18 @@ class Rules
                     $used[$entry['uuid']] = true;
                     $out['keep'][] = [$policy['uuid'], $slot, $entry['uuid'], 'same'];
                 }
+            }
+            foreach ($policy['pipes'] as $slot => $entry) {
+                $pipe = $in['pipes'][$entry['uuid']] ?? null;
+                // one whose origin was changed is the owner's: left, and out of the record (below)
+                if (isset($wanted[$slot]) || $removal || $pipe === null || self::pipeHash($pipe) === $entry['hash'] ||
+                    $pipe['origin'] !== self::ORIGIN || in_array($policy['uuid'], $reclaim, true) ||
+                    isset($used[$entry['uuid']])) {
+                    continue;
+                }
+                $used[$entry['uuid']] = true;
+                $out['hold'][] = [$policy['uuid'], $slot, $entry['uuid']];
+                $out['left'][$entry['uuid']] = ['changed by hand, its policy does not use it now'];
             }
         }
         foreach ($in['pipes'] as $uuid => $pipe) {

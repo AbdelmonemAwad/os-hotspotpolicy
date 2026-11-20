@@ -42,6 +42,11 @@ class Pipes
             $records[$policy][$slot] = ['uuid' => $uuid, 'hash' => self::recordedHash($in, $policy, $slot)];
             $out['kept'][] = [$policy, $slot, (int)(string)$nodes[$uuid]->number, $why];
         }
+        // a pipe changed by hand its policy does not use now stays in its record, as it was written
+        foreach ($plan['hold'] ?? [] as $entry) {
+            list($policy, $slot, $uuid) = $entry;
+            $records[$policy][$slot] = ['uuid' => $uuid, 'hash' => self::recordedHash($in, $policy, $slot)];
+        }
         foreach ($plan['update'] as $entry) {
             list($policy, $slot, $uuid, $fields) = $entry;
             $nodes[$uuid]->setNodes($fields);

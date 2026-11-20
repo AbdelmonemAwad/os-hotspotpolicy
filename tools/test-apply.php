@@ -376,6 +376,20 @@ $tidy = json_decode(file_get_contents($tmp . '/state/apply.json'), true)['tidy']
 check($numbers === ['10000', '10001', '10003', '10004'] && !preg_grep('/^dnctl pipe .* delete$/', $taken['log']) && $tidy === [10002] &&
     $taken['answer']['tidy'] === [10002], 'taken back: a new pipe made as the plugin makes it, the edited one taken out of the model; '
     . 'its number left in dummynet until the filter is reloaded, for cut.py - ' . json_encode([$numbers, $taken['log'], $tidy]));
+$resting = $kept['config'];
+$resting['OPNsense']['HotspotPolicy']['policies']['policy'][0]['enabled'] = '0';
+$rest = run_script('apply.php', $resting);
+$record = \OPNsense\HotspotPolicy\Rules::record($rest['config']['OPNsense']['HotspotPolicy']['policies']['policy'][0]['pipes']);
+check(array_map(function ($p) {
+    return $p['number'];
+}, pipes_of($rest['config'])) === ['10002'] && array_keys($record) === ['up4'] &&
+    in_array('pipe 10002: no policy needs it, left in place - changed by hand, its policy does not use it now', $rest['answer']['changes'], true),
+    'its policy switched off: the pipe changed by hand kept as it is and in the record, said; the others taken out - ' .
+    json_encode($rest['answer']['changes']));
+$s = run_script('status.php', $rest['config'])['answer'];
+check($s['counts']['by_hand'] === 1 && $s['policies'][0]['pipes']['up4'] === ['number' => 10002, 'state' => 'by_hand'] && $s['orphans'] === 0,
+    'status: that pipe named in its row as changed by hand, and not as one Apply would take out');
+held([10000, 10001, 10002, 10003, 10004]);
 $bad = run_script('apply.php', $kept['config'], ['--reclaim', 'x; reboot']);
 check(($bad['answer']['status'] ?? '') === 'failed' && !in_array('save', $bad['log'], true), 'taken back with an id that is none: refused');
 
