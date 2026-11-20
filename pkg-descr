@@ -4,7 +4,8 @@ firewall, and how fast each of them may download and upload. Its rules
 are registered with the firewall before the owner's own, never among
 them: for each allowed destination a pass past the firewall, then a
 block of every other destination past it. What a client reaches on the
-firewall itself stays as the owner's rules make it. Each limit is per
+firewall itself, and what it sends to its own segment's multicast and
+broadcast addresses, stay as the owner's rules make them. Each limit is per
 client: pipes in the Traffic Shaper that the plugin makes, marks as its
 own and never writes over once the owner has changed them by hand. An
 Apply cuts the connections a changed policy no longer allows. Where

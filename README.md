@@ -119,11 +119,11 @@ the connection in hardware by its tenth second.
 So a pass with a pipe sets a pf tag - `hotspot_limit` by default, Settings' *Tag of limited connections*,
 written quoted so that any name the setting takes loads, a word pfctl reads as one of its keywords (`limit`,
 `queue`, `state`) among them - and the page asks the owner to name it in **XGS: Settings, Never offloaded by
-a rule's tag**: os-xgs-npu then keeps every connection that carries it with the host. With the tag named, phase 0's download kept to its
-pipe - **19.4 of 20 Mbit/s**, and no flow of it in hardware. The plugin never changes XGS: Settings itself;
-its page says, in a fifth card and a line, whether the tag is named there. Without os-xgs-npu pf alone
-carries the traffic, and the page says so. A pass without a limit sets no tag: those connections go to
-hardware as any other.
+a rule's tag**: os-xgs-npu then keeps every connection that carries it with the host. With the tag named,
+phase 0's download kept to its pipe - **19.4 of 20 Mbit/s**, and no flow of it in hardware; its upload
+stalled. The plugin never changes XGS: Settings itself; its page says, in a fifth card and a line, whether
+the tag is named there. Without os-xgs-npu pf alone carries the traffic, and the page says so. A pass
+without a limit sets no tag: those connections go to hardware as any other.
 
 With os-xgs-npu, Apply's cut drops the connections on the coprocessor first, by os-xgs-npu's own `hwdrop.py`
 (5 s for it in a thread of its own, after which the pf cut goes on), and hands them back to the host after
@@ -165,45 +165,56 @@ carries traffic.
 On 2026-11-20, from this branch, away from an appliance - the checks, run under Python 3.14, PHP 8.5 and
 node 24:
 
-- **the rules and the pipes** - `tools/test-rules.php`, 75 checks: config.xml read as OPNsense hands it over,
-  one row or many or none; a limit's bounds; each kind of destination and each refusal - the firewall
-  itself, an interface's address of it, a /0 network, a port alias, a name that is none - and a list's own
-  faults; a pipe's fingerprint and fields; every way Apply plans the pipes - new, the same, a limit changed,
-  edited by hand and kept, taken back, gone and made again, not needed, the owner's by a reference or by its
-  origin, a policy gone, the plugin off; and the rules - none while off, `any` as passes alone, a list as a
-  mark and a pass per destination and family then the block, the pipes as `shaper1` and `shaper2` or as
-  `dnpipe (0, down)`, the tag only on a pass with a pipe, a pipe off or gone left out, the labels and what
-  changes them, a zone off, gone, without its rules or taken, a policy closed, priority 1000;
-- **the firewall hook** - `tools/test-firewall-hook.py`, 30 checks: every rule registered through
-  `registerFilterRule()` on OPNsense 26.7, 26.7.3 to 26.7.8 and 27.1's method names, nothing while off,
-  without the library or when a rule is refused; and what the rules do by pf's own way of choosing to a
-  packet from each kind of host to each kind of destination - an allowed one passed through its family's
+- **the rules and the pipes** - `tools/test-rules.php`, 87 checks: config.xml read as OPNsense hands it over,
+  one row or many or none, the firewall's own addresses among it; a limit's bounds; each kind of destination
+  and each refusal - the firewall itself, an interface's address of it, its own address typed, a /0
+  network, a port alias, a name that is none - and a list's own faults; a pipe's fingerprint and fields;
+  every way Apply plans the pipes - new, the same, a limit changed, edited by hand and kept, kept while its
+  policy is off, taken back, gone and made again, not needed, the owner's by a reference or by its origin, a
+  policy gone, the plugin off, the removal; and the rules - none while off, the marks as match rules that
+  decide nothing (everything past the firewall, each destination, the zone's own segment last with its
+  device's broadcast), a pass per destination and family for its mark, `any` a pass per family, the block of
+  what is still marked past the firewall, the pipes as `shaper1` and `shaper2` or as `dnpipe (0, down)`, the
+  tag quoted and only on a pass with a pipe, a pfctl keyword as the tag, a pipe off or gone left out, the
+  labels and what changes them, a zone off, gone, without its rules or taken, a policy closed, priority 1000;
+- **the firewall hook** - `tools/test-firewall-hook.py`, 34 checks: every rule registered through
+  `registerFilterRule()` on OPNsense 26.7, 26.7.3 to 26.7.8 and 27.1 as 26.7.8 announces it, nothing while
+  off, without the library or when a rule is refused; and what the rules do by pf's own way of choosing to
+  a packet from each kind of host to each kind of destination - an allowed one passed through its family's
   pipes with the tag, any other past the firewall blocked, the firewall's own addresses inside an allowed
-  network **never decided by the plugin's rules**, anyone else's traffic not touched;
-- **the rules as OPNsense writes them** - `tools/test-render.php`, 11 checks: the same rules turned into pf's
+  network and the zone's own multicast, broadcast and link-local addresses (with a list, with `any`, with a
+  listed network that holds them) **never decided by the plugin's rules**, anyone else's traffic not touched;
+- **the rules as OPNsense writes them** - `tools/test-render.php`, 15 checks: the same rules turned into pf's
   text by OPNsense's own `Rule.php` and `FilterRule.php`, those of opnsense/core 26.7.9 (fetched by the
-  checks at that tag) and of the 26.7 tree the project keeps: no rule commented out, each keyword where it
-  belongs, `dnpipe (10002, 10000)`, `dnpipe (0, 10000)`, an alias as its macro, an interface's network as pf's
-  dynamic one;
-- **Apply and the page's status** - `tools/test-apply.php`, 27 checks: `apply.php` and `status.php` with
+  checks at that tag) and of the 26.7 tree the project keeps: no rule commented out, the marks as `match`
+  rules neither quick nor logged, the zone's segment a line an entry with `(igb2:broadcast)`, each keyword
+  where it belongs, `dnpipe (10002, 10000)`, `dnpipe (0, 10000)`, `tag "limit"`, an alias as its macro, an
+  interface's network as pf's dynamic one;
+- **Apply and the page's status** - `tools/test-apply.php`, 34 checks: `apply.php` and `status.php` with
   stand-ins of OPNsense's models, configd, pfctl and dnctl - four pipes made and recorded, saved once, the
   shaper reloaded, Apply again changing nothing, a limit changed in place, a pipe by hand kept and taken
-  back, a limit cleared out of the model and of dummynet, a pipe dummynet does not hold failing the Apply, a
-  refusal saving nothing, the removal's steps; the status of each policy, applied or not, its clients, its
-  pipes by hand, the tag against XGS: Settings';
-- **the cut** - `tools/test-cut.py`, 27 checks: pf's states as OPNsense 26.7 prints them
-  (`tools/fixtures/states-26.7.txt`, every address a documentation one), the firewall's addresses from
-  ifconfig; each kind of connection cut or kept, a changed zone's and a closed one's, in hardware first and
-  handed back through a stand-in of os-xgs-npu's `hwdrop.py`, a hardware step past its deadline, without it,
-  the wait for pf, the removal's `--all`, nothing to go by;
-- **the model** - `tools/test-model.php`, 19 checks: each refusal on its field, a zone's second policy, a
-  policy not changed not judged again, the model's XML in step with the library;
+  back, kept while its policy is off, a limit cleared out of the model with its numbers left for after the
+  filter reload, carried to the next Apply, a pipe dummynet does not hold failing the Apply, a refusal saving
+  nothing, a save that fails and a configuration that cannot be read answered, the removal's steps; the
+  status of each policy, applied or not, its clients, its pipes by hand, the tag against XGS: Settings', a
+  configuration that cannot be read;
+- **the cut** - `tools/test-cut.py`, 37 checks: pf's states as OPNsense 26.7 prints them
+  (`tools/fixtures/states-26.7.txt`, every address a documentation one) held by a stand-in pfctl that kills
+  them as pf does, `-M` among it; the firewall's addresses and broadcast ones from ifconfig; each kind of
+  connection cut or kept, a changed zone's and a closed one's, and after the cut no state of a cut
+  connection left on any interface - a UDP one's way out, a way back made from the far end's side; in
+  hardware first and handed back through a stand-in of os-xgs-npu's `hwdrop.py`, a hardware step past its
+  deadline, without it; the wait for pf, and a cut whose rules never come; dummynet's leftovers deleted
+  after the kills unless a rule names them; the removal's `--all`, nothing to go by;
+- **the model** - `tools/test-model.php`, 23 checks: each refusal on its field, the firewall's own address
+  typed, a zone's second policy wherever the changed one stands, a policy not changed not judged again, the
+  model's XML in step with the library;
 - **the page's API** - `tools/test-mvc.php`, 26 checks: Apply's order, nothing after a failed first step,
   taking back with its id quoted, a save that cannot touch a policy's record of its pipes, an answer that is
   no object;
-- **the page's script** - `tools/test-page.py`, 26 checks, under node with a stand-in jQuery: the cards and
-  the fifth, each quiet line, the formatters, taking back, Apply, and that nothing on the page says an upload
-  limit holds;
+- **the page's script** - `tools/test-page.py`, 28 checks, under node with a stand-in jQuery: the cards and
+  the fifth, each quiet line, the formatters, taking back, Apply, that nothing on the page says an upload
+  limit holds and no string the GUI shows that any limit or pipe holds;
 - **the installation** - `tools/test-install.py`, 32 checks, in a temporary root: every file laid down with
   its mode and taken away, the menu, nothing copied with a syntax error, Apply's order and its stop, the
   removal's order while the scripts are there, nothing done in an upgrade, every configd action asked for
@@ -216,7 +227,8 @@ node 24:
   line; and, by hand, the page kit (kit).
 
 Not tested: anything on an appliance or a plain OPNsense (above); OPNsense's models themselves - the tests
-give stand-ins of them.
+give stand-ins of them; pfctl itself - the rules are checked as OPNsense writes them, but no check loads
+them into pfctl, which the lab does.
 
 ## Installation
 
