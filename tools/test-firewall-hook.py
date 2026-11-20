@@ -230,7 +230,7 @@ for name, interface, src, dst, want in cases:
         family = 'inet6' if ':' in dst else 'inet'
         check('a logged-in client, %s: through its family\'s pipes, with the tag' % name,
               (rule.get('shaper1'), rule.get('shaper2'), rule.get('tag'), rule.get('ipprotocol')),
-              ((UP6, DOWN6) if family == 'inet6' else (UP4, DOWN4)) + ('hotspot_limit', family))
+              ((UP6, DOWN6) if family == 'inet6' else (UP4, DOWN4)) + ('"hotspot_limit"', family))
 for name, interface, src, dst in (('a host not logged in, to an allowed network', 'opt1', OTHER, '198.51.100.7'),
                                   ('a host not logged in, to anywhere else', 'opt1', OTHER, '198.51.100.150'),
                                   ('a client\'s address on another interface', 'lan', CLIENT, '198.51.100.150')):

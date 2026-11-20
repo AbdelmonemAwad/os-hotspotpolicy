@@ -17,8 +17,9 @@
  * each with its tag: what goes past the firewall, each destination, the zone's own segment one line an entry
  * with its device's broadcast as pf's (device:broadcast); each pass quick past the firewall for its mark with
  * its family, keep state, the pipes as dnpipe (up, down), dnpipe up, or dnpipe (0, down), and the plugin's
- * tag; the block quick for what is still marked past the firewall; the labels; an alias written as its macro
- * and an interface's network as pf's dynamic network; and no rule commented out.
+ * tag quoted, a pfctl keyword among the names it can be; the block quick for what is still marked past the
+ * firewall; the labels; an alias written as its macro and an interface's network as pf's dynamic network;
+ * and no rule commented out.
  *
  *   OPNSENSE_TREE=/usr/local php tools/test-render.php
  */
@@ -132,11 +133,11 @@ namespace {
         return $out;
     }
 
-    $config = function ($destinations, $download, $upload) use ($z, $rows, $record) {
+    $config = function ($destinations, $download, $upload, $tag = 'hotspot_limit') use ($z, $rows, $record) {
         return [
             'interfaces' => ['lan' => ['if' => 'igb1'], 'opt1' => ['if' => 'igb2']],
             'OPNsense' => [
-                'HotspotPolicy' => ['general' => ['enabled' => '1', 'tag' => 'hotspot_limit'], 'policies' => ['policy' => [
+                'HotspotPolicy' => ['general' => ['enabled' => '1', 'tag' => $tag], 'policies' => ['policy' => [
                     '@attributes' => ['uuid' => 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'], 'enabled' => '1', 'zone' => $z,
                     'destinations' => $destinations, 'download' => $download, 'upload' => $upload, 'pipes' => implode(',', $record)]]],
                 'captiveportal' => ['zones' => ['zone' => ['@attributes' => ['uuid' => $z], 'enabled' => '1', 'zoneid' => '0',
@@ -168,7 +169,7 @@ namespace {
     check($segment === ['224.0.0.0/4', '255.255.255.255', '(igb2:broadcast)', '169.254.0.0/16', 'ff00::/8', 'fe80::/10'],
         'the zone\'s own segment marked last, a line an entry, its device\'s broadcast as pf\'s own - ' . json_encode($segment));
     check(!preg_grep('/^match .*\b(quick|log|reply-to)\b/', $text), 'no mark quick, logged or with a reply-to');
-    check(strpos($text[10], 'pass in log quick on igb2 inet from {<__captiveportal_zone_0>} to {!(self)} keep state tag hotspot_limit ' .
+    check(strpos($text[10], 'pass in log quick on igb2 inet from {<__captiveportal_zone_0>} to {!(self)} keep state tag "hotspot_limit" ' .
         'tagged ' . $tag . ' dnpipe (10002, 10000) label "' . $label . '"') === 0,
         'the pass: quick, its family, past the firewall, keep state, the plugin\'s tag, for the mark\'s tag, the pipes up and down - '
         . $text[10]);
@@ -179,11 +180,14 @@ namespace {
 
     $down = render($config('any', '20', ''));
     check(count($down) === 9 && strpos($down[7], 'pass in log quick on igb2 inet from {<__captiveportal_zone_0>} to {!(self)} keep state ' .
-        'tag hotspot_limit tagged hsp_0_past dnpipe (0, 10000) label') === 0,
+        'tag "hotspot_limit" tagged hsp_0_past dnpipe (0, 10000) label') === 0,
         'any with a download limit alone: the marks, then a pass per family for what is past the firewall, dnpipe (0, down) - ' .
         ($down[7] ?? ''));
     $up = render($config('any', '', '5'));
     check(strpos($up[7] ?? '', 'dnpipe 10002 label') !== false, 'an upload limit alone: dnpipe up - ' . ($up[7] ?? ''));
+    $keyword = render($config('any', '20', '5', 'limit'));
+    check(strpos($keyword[7] ?? '', ' keep state tag "limit" tagged hsp_0_past dnpipe (10002, 10000) ') !== false,
+        'a tag that is one of pfctl\'s keywords written quoted, so pfctl reads a name - ' . ($keyword[7] ?? ''));
     $free = render($config('any', '', ''));
     check(strpos($free[7] ?? '', 'dnpipe') === false && strpos($free[7] ?? '', ' tag ') === false,
         'no limit: no pipe, no tag - ' . ($free[7] ?? ''));

@@ -20,7 +20,8 @@
             </enabled>
             <!-- The pf tag a pass with a pipe sets (settled point nq4a), for XGS: Settings, Never offloaded by a
                  rule's tag, which keeps with the host every connection that carries it; empty, none. A letter
-                 first: pfctl reads a word that begins with a digit as a number. -->
+                 first, then what XGS: Settings' tag takes; library Rules writes it quoted, so a word that is
+                 one of pfctl's keywords (limit, queue, state...) is a name like any other. -->
             <tag type="TextField">
                 <Required>N</Required>
                 <Default>hotspot_limit</Default>

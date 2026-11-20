@@ -113,8 +113,9 @@ through a pair of pipes masked per client - and a portal zone in hardware as os-
 through a 10 Mbit/s upload pipe and a 20 Mbit/s download pipe, **3,623.9 Mbit/s up and 3,974.2 Mbit/s down**,
 the connection in hardware by its tenth second.
 
-So a pass with a pipe sets a pf tag - `hotspot_limit` by default, Settings' *Tag of limited connections* -
-and the page asks the owner to name it in **XGS: Settings, Never offloaded by a rule's tag**: os-xgs-npu then
+So a pass with a pipe sets a pf tag - `hotspot_limit` by default, Settings' *Tag of limited connections*,
+written quoted so that any name the setting takes loads, a word pfctl reads as one of its keywords (`limit`,
+`queue`, `state`) among them - and the page asks the owner to name it in **XGS: Settings, Never offloaded by a rule's tag**: os-xgs-npu then
 keeps every connection that carries it with the host. With the tag named, phase 0's download kept to its
 pipe - **19.4 of 20 Mbit/s**, and no flow of it in hardware. The plugin never changes XGS: Settings itself;
 its page says, in a fifth card and a line, whether the tag is named there. Without os-xgs-npu pf alone

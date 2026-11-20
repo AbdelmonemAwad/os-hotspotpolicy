@@ -102,7 +102,8 @@ class Rules
     const PIPE_FIELDS = ['number', 'enabled', 'bandwidth', 'bandwidthMetric', 'queue', 'mask', 'buckets',
         'scheduler', 'codel_enable', 'codel_target', 'codel_interval', 'codel_ecn_enable', 'pie_enable',
         'fqcodel_quantum', 'fqcodel_limit', 'fqcodel_flows', 'origin', 'delay', 'description'];
-    // the pf tag a pass with a pipe sets: a letter first, then what XGS: Settings' tag takes (flow_tag)
+    // the pf tag a pass with a pipe sets: a letter first, then what XGS: Settings' tag takes (flow_tag); a
+    // name pf holds as it is, written quoted (build())
     const TAG = '/^[A-Za-z][A-Za-z0-9_.-]{0,62}$/';
     // a zone's own segment, which is never past this firewall: multicast, the limited broadcast, link-local;
     // and, per interface, its device's broadcast (pf's (device:broadcast)) - as pf.conf(5)'s own example of
@@ -661,7 +662,10 @@ class Rules
                         }
                         $piped = $up !== null || $down !== null;
                         if ($piped && $tag !== '') {
-                            $conf['tag'] = $tag;
+                            // quoted: FilterRule writes it as given, and pfctl lexes a bare word that is one
+                            // of its keywords - limit, queue, state, label, max, prio... - as that keyword,
+                            // which would refuse the whole ruleset; quoted, it is a name whatever it says
+                            $conf['tag'] = '"' . $tag . '"';
                         }
                         $label = self::label($zoneid, implode('|', ['pass', $entry, $family, $up[1] ?? 0, $down[1] ?? 0,
                             $piped ? $tag : '']));
