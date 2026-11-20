@@ -400,7 +400,7 @@ def cut(everything=False, now=time.time):
 
     # each zone whose rules changed since the last cut: its clients' connections past the firewall that its
     # rules now did not make
-    changed = [] if everything else sorted(z for z, l in expected.items() if l and (applied is None or applied.get(z) != l))
+    changed = [] if everything else sorted(z for z, l in expected.items() if applied is None or applied.get(z) != l)
     own = own_addresses() if changed else set()
     if changed and own is None:
         say('the firewall\'s own addresses could not be read: only the plugin\'s own connections were cut')

@@ -575,7 +575,10 @@ class Rules
                             'to' => $dest['to'],
                             'tag' => $mark,
                             'label' => 'hsp-' . $zoneid . '-to-' . substr(sha1('mark|' . $entry), 0, 12),
-                            'descr' => self::DESCRIPTION . $name . ', ' . $entry . ' marked as allowed',
+                            // what the log names it by: it decides only what goes to the firewall itself and
+                            // no later rule passed or blocked, as the default deny would
+                            'descr' => self::DESCRIPTION . $name . ', ' . $entry . ' marked as allowed; to this ' .
+                                'firewall itself, no rule passed it',
                             'log' => $in['log_block'],
                             '#ref' => self::REF,
                         ]];

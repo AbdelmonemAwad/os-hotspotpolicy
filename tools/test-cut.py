@@ -255,6 +255,15 @@ try:
           (3, 0, sorted('label -k ' + l for l in [OLD, OLD6] + CURRENT)))
 
     setup(tmp)
+    plan(tmp, expected={'0': []}, before={'0': CURRENT}, applied={'0': CURRENT})
+    with open(os.path.join(tmp, 'rules-new'), 'w') as f:
+        f.write('')
+    code, answer, calls, hw = run(tmp)
+    check('a zone whose destinations can no longer be named (closed): every connection of its clients past the firewall cut, '
+          'those to the firewall itself, a broadcast and a multicast kept', (answer['cut'], answer['zone_wide'], answer['zones']),
+          (4, 1, ['0']))
+
+    setup(tmp)
     plan(tmp, applied={'0': CURRENT})
     code, answer, calls, hw = run(tmp, '--all')
     check('--all (the removal): every connection of the plugin\'s passes, nothing else, no wait, no state written',
