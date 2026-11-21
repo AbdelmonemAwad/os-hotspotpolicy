@@ -23,10 +23,12 @@
  * section, and leaves one the owner's rules name; a bad id for --reclaim is refused; a save that fails or a
  * configuration that cannot be read stops it with one JSON answer that says why, exit 0. And status.php: each
  * policy in force or why not, applied or not against pf's labels, its clients from the zone's table, its
- * pipes changed by hand, the tag against XGS: Settings', the last Apply; inspection - each policy's, on or
- * waiting for Intrusion Detection in Divert mode, the zones inspected, whether Suricata runs through a stand-in
- * pgrep, read only where a policy asks for it - and Apply's note for one that waits; and the same answer when
- * the configuration cannot be read.
+ * pipes changed by hand, the tag against XGS: Settings', the last Apply; inspection as pf's rules hold it - on
+ * once pf diverts the zone, at the next Apply while it does not yet, still diverting and so closed when
+ * Intrusion Detection is turned off or out of Divert mode after an Apply, asked or not, waiting, not known
+ * while pf's rules cannot be read; the zones inspected, whether Suricata runs through a stand-in pgrep, read
+ * only where a policy asks for it - and Apply's note for one that waits; and the same answer when the
+ * configuration cannot be read.
  *
  *   php tools/test-apply.php
  */
@@ -516,16 +518,56 @@ $waits = run_script('status.php', $looked, [], $pgrep)['answer'];
 check($waits['policies'][0]['inspect'] === 'ids_off' && $waits['counts']['inspected'] === 0 && $waits['counts']['inspect_waits'] === 1,
     'status: inspection asked, Intrusion Detection off - the policy waits, and says why');
 $looked['OPNsense']['IDS'] = ['general' => ['enabled' => '1', 'mode' => 'divert']];
+/* pf still holds the rules without inspection: Intrusion Detection's own Apply reloads no filter */
 $run = run_script('status.php', $looked, [], $pgrep + ['TEST_SURICATA' => '0']);
-check($run['answer']['policies'][0]['inspect'] === 'on' && $run['answer']['counts']['inspected'] === 1 &&
+check($run['answer']['policies'][0]['inspect'] === 'pending' && $run['answer']['policies'][0]['applied'] === false &&
+    $run['answer']['counts']['inspected'] === 0 && $run['answer']['counts']['inspect_pending'] === 1 &&
+    $run['answer']['counts']['inspect_waits'] === 0, 'status: inspection turned on, Divert mode, not applied - pf diverts ' .
+    'nothing yet, so not inspected but at the next Apply, said - ' . json_encode($run['answer']['policies'][0]));
+/* the rules pf holds after an Apply in Divert mode: the inspected passes - IPv4's, the labels only they have - divert */
+$plainLabels = $labels;
+$inspectedApply = run_script('apply.php', $looked);
+$inspectedLabels = json_decode(file_get_contents($tmp . '/state/apply.json'), true)['expected']['0'];
+$diverted = array_values(array_diff($inspectedLabels, $plainLabels));
+check(count($diverted) > 0 && count($diverted) < count($inspectedLabels), 'Apply in Divert mode: the IPv4 passes new labels, ' .
+    'the IPv6 ones as they were - ' . json_encode([$plainLabels, $inspectedLabels]));
+file_put_contents($tmp . '/rules', implode("\n", array_map(function ($l) use ($diverted) {
+    return 'pass in log quick on igb2 ' . (in_array($l, $diverted, true) ? 'inet' : 'inet6') .
+        ' from {<__captiveportal_zone_0>} to {!(self)} tagged hsp_0_past' .
+        (in_array($l, $diverted, true) ? ' divert-to 8000' : '') . ' label "' . $l . '"';
+}, $inspectedLabels)) . "\n");
+$looked = $inspectedApply['config'];
+$run = run_script('status.php', $looked, [], $pgrep + ['TEST_SURICATA' => '0']);
+check($run['answer']['policies'][0]['inspect'] === 'on' && $run['answer']['policies'][0]['applied'] === true &&
+    $run['answer']['counts']['inspected'] === 1 &&
     $run['answer']['ids'] === ['enabled' => true, 'mode' => 'divert', 'ready' => true, 'running' => true] &&
-    in_array('-x suricata', $run['log'], true), 'status: inspected, in Divert mode, Suricata running by its process name');
+    in_array('-x suricata', $run['log'], true), 'status: inspected and applied, pf diverting, in Divert mode, Suricata ' .
+    'running by its process name - ' . json_encode($run['answer']['policies'][0]));
 $run = run_script('status.php', $looked, [], $pgrep + ['TEST_SURICATA' => '1']);
 check($run['answer']['ids']['running'] === false, 'status: Suricata not running, said');
 $run = run_script('status.php', $looked, [], $pgrep + ['TEST_SURICATA' => '3']);
 check($run['answer']['ids']['running'] === null, 'status: pgrep failing - whether Suricata runs not known, never guessed');
-$run = run_script('status.php', $looked, [], $pgrep + ['TEST_SURICATA' => '0']);
-check($run['answer']['policies'][0]['applied'] === false, 'status: inspection turned on and not applied - the labels differ, said');
+$run = run_script('status.php', $looked, [], $pgrep + ['TEST_SURICATA' => '0', 'TEST_PF_RULES' => $tmp . '/no-such-rules']);
+check($run['answer']['pf'] === false && $run['answer']['policies'][0]['inspect'] === 'unknown' &&
+    $run['answer']['counts']['inspected'] === 0, 'status: pf\'s rules not read - whether the zone is inspected not known, ' .
+    'never taken from config.xml');
+/* Intrusion Detection turned off, or into another mode, after that Apply: pf still diverts, nothing listens */
+foreach (['ids_off' => ['enabled' => '0', 'mode' => 'divert'], 'ids_mode' => ['enabled' => '1', 'mode' => 'netmap']] as $why => $ids) {
+    $closed = $looked;
+    $closed['OPNsense']['IDS']['general'] = $ids;
+    $run = run_script('status.php', $closed, [], $pgrep)['answer'];
+    check($run['policies'][0]['inspect'] === 'diverting' && $run['counts']['diverting'] === 1 &&
+        $run['counts']['inspected'] === 0 && $run['counts']['inspect_waits'] === 0 && $run['policies'][0]['applied'] === false,
+        'status: ' . $why . ' after an Apply in Divert mode - the zone still handed to Suricata, so closed, said and ' .
+        'counted, never "waits" - ' . json_encode($run['policies'][0]));
+}
+$closed['OPNsense']['HotspotPolicy']['policies']['policy'][0]['inspect'] = '0';
+$run = run_script('status.php', $closed, [], $pgrep)['answer'];
+check($run['policies'][0]['inspect'] === 'diverting' && $run['counts']['diverting'] === 1, 'status: inspection no longer ' .
+    'asked, Intrusion Detection in another mode, pf still diverting - closed all the same, said');
+file_put_contents($tmp . '/rules', implode("\n", array_map(function ($l) {
+    return 'pass in log quick on igb2 inet from {<__captiveportal_zone_0>} to {!(self)} label "' . $l . '"';
+}, $plainLabels)) . "\n");
 $looked['OPNsense']['IDS']['general']['mode'] = 'netmap';
 $note = run_script('apply.php', $looked);
 check(($note['answer']['status'] ?? '') === 'ok' && (bool)preg_grep('/^Guests: not inspected yet - Intrusion Detection is not in Divert ' .

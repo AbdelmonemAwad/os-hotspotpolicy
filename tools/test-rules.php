@@ -496,14 +496,26 @@ same([Rules::inspection(Rules::read(inspected($divert))), Rules::inspection(Rule
     'inspection ready only with Intrusion Detection on in Divert mode; off, or another mode, said');
 $on = Rules::build(Rules::read(inspected($divert)));
 $passes = array_merge(rules_of($on, 'pass', 'opt1'), rules_of($on, 'pass', 'opt2'));
-same([count($passes), array_unique(array_map(function ($r) { return $r[1]['divert-to'] ?? ''; }, $passes)),
-    $on['policies'][P1]['inspect']], [count(array_merge(rules_of($built, 'pass', 'opt1'), rules_of($built, 'pass', 'opt2'))), ['8000'], 'on'],
-    'inspected, Intrusion Detection in Divert mode: every pass handed to divert-to 8000, and said');
+$by = function ($family) use ($passes) {
+    return array_values(array_unique(array_map(function ($r) { return $r[1]['divert-to'] ?? ''; },
+        array_filter($passes, function ($r) use ($family) { return $r[1]['ipprotocol'] === $family; }))));
+};
+same([count($passes), $by('inet'), $by('inet6'), $on['policies'][P1]['inspect']],
+    [count(array_merge(rules_of($built, 'pass', 'opt1'), rules_of($built, 'pass', 'opt2'))), ['8000'], [''], 'on'],
+    'inspected, Intrusion Detection in Divert mode: every IPv4 pass handed to divert-to 8000, no IPv6 pass, and said');
 same(array_values(array_filter(array_map(function ($r) { return $r[1]['type'] !== 'pass' && isset($r[1]['divert-to']) ?
     $r[1]['label'] : null; }, $on['rules']))), [], 'no mark and no block diverted: the firewall itself and the zone\'s segment never');
-same([count(array_intersect($on['labels'][0], $built['labels'][0])), count($on['labels'][0]) === count($built['labels'][0]),
-    substr(rules_of($on, 'pass', 'opt1')[0][1]['descr'], -11)], [0, true, ', inspected'],
-    'inspection on: each pass a new label, so Apply cuts what the old rules made; said in its description');
+$v6 = array_values(array_filter(array_merge(rules_of($on, 'pass', 'opt1'), rules_of($on, 'pass', 'opt2')), function ($r) {
+    return $r[1]['ipprotocol'] === 'inet6';
+}));
+$kept = array_values(array_intersect($on['labels'][0], $built['labels'][0]));
+$v6labels = array_values(array_unique(array_map(function ($r) { return $r[1]['label']; }, $v6)));
+sort($kept);
+sort($v6labels);
+same([count($v6) > 0, $kept === $v6labels, count($on['labels'][0]) === count($built['labels'][0]),
+    substr(rules_of($on, 'pass', 'opt1')[0][1]['descr'], -11), substr($v6[0][1]['descr'], -11) === ', inspected'],
+    [true, true, true, ', inspected', false],
+    'inspection on: each IPv4 pass a new label, so Apply cuts what the old rules made, said in its description; IPv6 passes as they were');
 foreach (['ids_off' => ['enabled' => '0', 'mode' => 'divert'], 'ids_mode' => ['enabled' => '1', 'mode' => 'netmap']] as $why => $ids) {
     $wait = Rules::build(Rules::read(inspected($ids)));
     same([$wait['policies'][P1]['inspect'], $wait['rules'] === $built['rules'], $wait['labels'] === $built['labels']],

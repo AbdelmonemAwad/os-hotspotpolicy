@@ -130,9 +130,12 @@ looked = config()
 looked['OPNsense']['HotspotPolicy']['policies']['policy']['inspect'] = '1'
 looked['OPNsense']['IDS'] = {'general': {'enabled': '1', 'mode': 'divert'}}
 got = hook(conf=looked)
-check('inspected, Intrusion Detection in Divert mode: each pass registered with divert-to 8000, nothing else diverted',
-      sorted({(c[1][1]['type'], c[1][1].get('divert-to')) for c in got['calls']}) if isinstance(got, dict) else got,
-      [('block', None), ('match', None), ('pass', '8000')])
+check('inspected, Intrusion Detection in Divert mode: each IPv4 pass registered with divert-to 8000, no IPv6 pass and '
+      'nothing else diverted',
+      sorted({(c[1][1]['type'], c[1][1].get('ipprotocol', ''), c[1][1].get('divert-to', '')) for c in got['calls']})
+      if isinstance(got, dict) else got,
+      [('block', '', ''), ('match', '', ''), ('match', 'inet', ''), ('match', 'inet6', ''), ('pass', 'inet', '8000'),
+       ('pass', 'inet6', '')])
 looked['OPNsense']['IDS']['general']['mode'] = 'netmap'
 got = hook(conf=looked)
 check('inspection asked, Intrusion Detection in another mode: the same rules as without it, none diverted',

@@ -20,8 +20,8 @@
  * among the names it can be; the block quick for what is still marked past the firewall; the upload pipe on
  * the way out, a floating match rule per family received-on the zone's interface for the plugin's tag,
  * dnpipe up; the labels; an alias written as its macro and an interface's network as pf's dynamic network;
- * an inspected pass with divert-to 8000 after its download pipe and the tag, one without a limit tagged too;
- * and no rule commented out.
+ * an inspected IPv4 pass with divert-to 8000 after its download pipe and the tag, its IPv6 pass without it,
+ * one without a limit tagged too; and no rule commented out.
  *
  *   OPNSENSE_TREE=/usr/local php tools/test-render.php
  */
@@ -210,8 +210,9 @@ namespace {
     $inspected = render($config('any', '20', '5', 'hotspot_limit', true));
     check(count($inspected) === 11 && strpos($inspected[7], ' keep state tag "hotspot_limit" tagged hsp_0_past dnpipe (0, 10000) ' .
         'divert-to 8000 label "hsp-0-') !== false && strpos($inspected[8], 'pass in log quick on igb2 inet6 ') === 0 &&
-        strpos($inspected[8], 'divert-to 8000') !== false,
-        'inspected: each pass handed to Suricata\'s divert port after its download pipe, its tag kept - ' . ($inspected[7] ?? ''));
+        strpos($inspected[8], 'divert-to') === false && strpos($inspected[8], ' tag "hotspot_limit" ') !== false,
+        'inspected: the IPv4 pass handed to Suricata\'s divert port after its download pipe, its tag kept; the IPv6 pass not diverted - ' .
+        ($inspected[7] ?? '') . ' / ' . ($inspected[8] ?? ''));
     $looked = render($config('198.51.100.0/25', '', '', 'hotspot_limit', true));
     check(strpos($looked[8] ?? '', ' keep state tag "hotspot_limit" tagged ') !== false && strpos($looked[8] ?? '', 'divert-to 8000 label') !==
         false && strpos($looked[8] ?? '', 'dnpipe') === false && !preg_grep('/^(match|block) .*divert-to/', $looked),

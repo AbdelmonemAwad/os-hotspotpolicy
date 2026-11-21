@@ -27,7 +27,7 @@ namespace OPNsense\HotspotPolicy;
  *       169.254.0.0/16, ff00::/8, fe80::/10 } tag hsp_N_local  the zone's own segment, never past it
  *   for each D and each of its families, its pass -
  *     pass in quick on IF inet|inet6 from <zone> to ! (self) tagged hsp_N_x keep state
- *         [the zone's pipes] [divert-to 8000] [tag "T"]          D's traffic past this firewall
+ *         [the zone's pipes] [divert-to 8000, inet] [tag "T"]    D's traffic past this firewall
  *   block in quick on IF from <zone> to ! (self) tagged hsp_N_past   every other destination past it
  *   for each family with an upload limit -
  *     match out inet|inet6 received-on IF tagged "T" dnpipe UP         its upload, on its way out
@@ -86,8 +86,12 @@ namespace OPNsense\HotspotPolicy;
  * while in Divert mode drops it too - an IPS fails closed, as OPNsense's own divert rules do; the page says
  * so. pf sends the packet to Suricata first and to the rule's pipes when Suricata gives it back (pf_test():
  * the divert returns before pf_dummynet(), the packet looped back is passed by its state and then piped), so
- * the two go together on one pass. An inspected pass sets the tag as a pass with a pipe does: on an XGS
- * appliance Suricata sees only how a connection the coprocessor takes over starts (phase 0's A5 on an XGS
+ * the two go together on one pass. IPv4 alone: FreeBSD's pf_test() diverts on its IPv4 path and Suricata's
+ * divert capture reads an IPv4 divert socket, and divert-to on an IPv6 pass is not measured, so an inspected
+ * policy's IPv6 passes are as without inspection and the page says IPv6 is not inspected. Intrusion
+ * Detection's own Apply does not reload the filter, so a zone keeps the rules it had until something does:
+ * the status reads that from pf and the page says it. An inspected pass sets the tag as a pass with a pipe
+ * does: on an XGS appliance Suricata sees only how a connection the coprocessor takes over starts (phase 0's A5 on an XGS
  * 3300, 2026-11-20: its last alert in a connection's first 10 seconds, less than a tenth of its bytes), and
  * the tag named in XGS: Settings keeps the connection with the host.
  *
@@ -653,8 +657,8 @@ class Rules
      * [rules => [...], policies => [uuid => [state, zoneid, labels, skipped, pipes, destinations, inspect]],
      * labels => [zoneid => [pass labels]]]. A policy's state: in_force; or plugin_off, off, zone_missing,
      * zone_off, zone_no_rules, zone_taken (another policy has the zone), empty (none of its destinations can be
-     * named). Its inspect: null when it does not ask for inspection or is not in force; on, its passes handed
-     * to Suricata; or why they are not yet, inspection()'s ids_off or ids_mode.
+     * named). Its inspect: null when it does not ask for inspection or is not in force; on, its IPv4 passes
+     * handed to Suricata; or why they are not yet, inspection()'s ids_off or ids_mode.
      */
     public static function build(array $in)
     {
@@ -756,14 +760,19 @@ class Rules
                         if ($down !== null) {
                             $conf['dn'] = sprintf('dnpipe (0, %d)', $down[1]);
                         }
-                        if ($inspect) {
+                        // IPv4 only: pf_test() diverts on its IPv4 path and Suricata's divert capture opens an
+                        // IPv4 divert socket, and divert-to on an IPv6 pass is not measured - it could pass
+                        // uninspected or close the zone's IPv6 - so IPv6 passes as without inspection, and the
+                        // page says so
+                        $diverted = $inspect && $family === 'inet';
+                        if ($diverted) {
                             $conf['divert-to'] = self::DIVERT_PORT;
                         }
                         $families[$family] = true;
                         $piped = $up !== null || $down !== null;
                         // kept with the host where the tag is named: a pipe, and Suricata, see nothing of a
                         // connection once the coprocessor carries it
-                        $held = $piped || $inspect;
+                        $held = $piped || $diverted;
                         if ($held && $tag !== '') {
                             // quoted: FilterRule writes it as given, and pfctl lexes a bare word that is one
                             // of its keywords - limit, queue, state, label, max, prio... - as that keyword,
@@ -774,11 +783,11 @@ class Rules
                         // inspection added last, and only where asked, so a pass without it keeps the label it had
                         // before inspection was there
                         $label = self::label($zoneid, implode('|', ['pass', $entry, $family, $up[1] ?? 0, $down[1] ?? 0,
-                            $held ? $tag : '']) . ($up !== null ? '|out' : '') . ($inspect ? '|inspect' : ''));
+                            $held ? $tag : '']) . ($up !== null ? '|out' : '') . ($diverted ? '|inspect' : ''));
                         $conf['label'] = $label;
                         $conf['descr'] = self::DESCRIPTION . $name . ' to ' . $entry .
                             ($family === 'inet' ? ' (IPv4)' : ' (IPv6)') . ($piped ? ', limited per client' : '') .
-                            ($inspect ? ', inspected' : '');
+                            ($diverted ? ', inspected' : '');
                         $conf['log'] = $in['log_pass'];
                         $conf['#ref'] = self::REF;
                         $out['rules'][] = [self::PRIORITY, $conf];

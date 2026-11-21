@@ -11,9 +11,10 @@ clients, pipes changed by hand and the last Apply, failed or not; the fifth card
 installed and a policy has a limit - the tag named in XGS: Settings or not, with phase 0's figure; each quiet
 line shown when it should be and only then - off, without os-xgs-npu, the tag named or not or none, the upload
 limits not measured, changes not applied, pipes by hand, pipes no policy needs, pf's rules unread - and the tag
-written into its line as text; inspection (phase 2): its card - zones handed to Suricata, whether it runs, or
-waiting for Intrusion Detection in Divert mode - and its lines: waiting, Suricata not running and what that
-drops, on the coprocessor only a connection's start seen unless the tag is named, the tag named; the grid's
+written into its line as text; inspection (phase 2): its card - zones pf hands to Suricata, whether it runs,
+waiting for Intrusion Detection in Divert mode or for the next Apply, or a zone still diverted while it is not -
+and its lines: waiting, a zone still diverted and closed until Apply, Suricata not running and what that drops,
+on the coprocessor only a connection's start seen unless the tag is named, the tag named; the grid's
 formatters - the destinations and those left out, escaped, each limit, each inspection, each state with the
 clients, what is not applied and the pipes changed by hand; taking a policy's pipes
 back, asked first, then the API with the row's id, what it did said, the page read again; Apply from each tab,
@@ -114,7 +115,7 @@ function saveFormToEndpoint(url, form, cb) { calls.push('SAVE ' + url + ' ' + fo
 function mapDataToFormUI(map) { calls.push('MAP ' + Object.values(map).join(' ')); return { done: function (fn) { fn(); } }; }
 const BootstrapDialog = { TYPE_WARNING: 'warning', confirm: function (o) { dialogs.push(o.title); o.callback(true); } };
 const QUIET = ['hp-off', 'hp-alone', 'hp-kept', 'hp-untagged', 'hp-notag', 'hp-upload', 'hp-pending', 'hp-byhand', 'hp-orphans',
-    'hp-pf', 'hp-ids', 'hp-suricata', 'hp-inspect-start', 'hp-inspect-kept'];
+    'hp-pf', 'hp-ids', 'hp-diverting', 'hp-suricata', 'hp-inspect-start', 'hp-inspect-kept'];
 function cards() {
     return ((elements['hp-cards'] || { kids: [] }).kids).map(function (c) {
         return [c.cls.replace('xgs-card', '').trim(), c.kids[1].txt, c.kids[2].txt, c.kids[3].txt];
@@ -171,6 +172,10 @@ out.inspect_kept = show(patch({ counts: Object.assign({}, inspecting, { limits: 
     xgs: { installed: true, flow_tag: 'hotspot_limit', named: true }, ids: { enabled: true, mode: 'divert', ready: true, running: true } }));
 out.inspect_off = show(patch({ enabled: false, counts: Object.assign({}, inspecting, { in_force: 0 }),
     ids: { enabled: true, mode: 'divert', ready: true, running: false } }));
+out.inspect_next = show(patch({ counts: Object.assign({}, base.counts, { inspected: 0, inspect_waits: 0, inspect_pending: 1 }),
+    ids: { enabled: true, mode: 'divert', ready: true, running: true } }));
+out.inspect_closed = show(patch({ counts: Object.assign({}, base.counts, { inspected: 0, inspect_waits: 0, diverting: 1 }),
+    ids: { enabled: false, mode: 'divert', ready: false, running: null } }));
 
 show(base);
 const f = g.options.formatters;
@@ -193,6 +198,13 @@ show(patch({ policies: [Object.assign({}, base.policies[0], { inspect: 'ids_off'
     { inspect: 'ids_mode' })] }));
 out.cells.inspect_off = f.inspect({ id: 'inspect' }, { uuid: 'u1', inspect: '1' });
 out.cells.inspect_mode = f.inspect({ id: 'inspect' }, { uuid: 'u2', inspect: '1' });
+show(patch({ policies: [Object.assign({}, base.policies[0], { inspect: 'pending' }), Object.assign({}, base.policies[1],
+    { inspect: 'unknown' })] }));
+out.cells.inspect_pending = f.inspect({ id: 'inspect' }, { uuid: 'u1', inspect: '1' });
+out.cells.inspect_unread = f.inspect({ id: 'inspect' }, { uuid: 'u2', inspect: '1' });
+show(patch({ policies: [Object.assign({}, base.policies[0], { inspect: 'diverting' }), base.policies[1]] }));
+out.cells.inspect_closed = f.inspect({ id: 'inspect' }, { uuid: 'u1', inspect: '1' });
+out.cells.inspect_closed_unasked = f.inspect({ id: 'inspect' }, { uuid: 'u1', inspect: '0' });
 show(hand);
 out.cells.hand = f.state({}, { uuid: 'u1' });
 show(base);
@@ -293,12 +305,33 @@ check('inspection with os-xgs-npu, the tag named: the line naming the tag, not m
       (['hp-inspect-kept'], True, True))
 check('the plugin off: no inspection card, no inspection line', (len(out['inspect_off']['cards']), list(out['inspect_off']['quiet'])),
       (4, ['hp-off']))
+check('inspection turned on, pf not diverting before the next Apply: the card amber, none counted, saying so; no line of '
+      'inspection',
+      (out['inspect_next']['cards'][4], list(out['inspect_next']['quiet'])),
+      (['warn', 'Zones inspected', '0', 'handed to Suricata at the next Apply'], ['hp-alone']))
+DIVERTING = re.search(r'(<span id="hp-diverting"[^>]*>)\{\{ lang\._\(\'((?:[^\'\\]|\\.)*)\'\) \}\}</span>', MARKUP)
+CLOSED = 'A zone\'s rules still hand its traffic to Suricata, and Intrusion Detection is not on in Divert mode now'
+BS = chr(92)
+check('a zone pf still diverts while Intrusion Detection is off: the card red, the red line that its clients reach nothing '
+      'until Apply here, never the line that it is not inspected',
+      (out['inspect_closed']['cards'][4], sorted(out['inspect_closed']['quiet']),
+       DIVERTING.group(2).replace(BS + "'", "'").startswith(CLOSED),
+       'reach nothing past this firewall over IPv4 until you Apply here' in DIVERTING.group(2),
+       'class="text-danger"' in DIVERTING.group(1)),
+      (['bad', 'Zones inspected', '0', 'Intrusion Detection is not on in Divert mode'], ['hp-alone', 'hp-diverting'], True, True,
+       True))
 c = out['cells']
-check('inspection in the grid: none; handed to Suricata; asked, the status not holding it; waiting, and why',
-      [c['noinspect'], c['inspect_on'], c['inspect_asked'], c['inspect_off'], c['inspect_mode']],
-      ['<span class="text-muted">-</span>', '<span class="text-success">handed to Suricata</span>', 'asked',
+check('inspection in the grid: none; IPv4 handed to Suricata; asked, the status not holding it; waiting, and why; at the '
+      'next Apply; not known; still diverted, red, asked or not',
+      [c['noinspect'], c['inspect_on'], c['inspect_asked'], c['inspect_off'], c['inspect_mode'], c['inspect_pending'],
+       c['inspect_unread'], c['inspect_closed'], c['inspect_closed_unasked']],
+      ['<span class="text-muted">-</span>', '<span class="text-success">IPv4 handed to Suricata</span>', 'asked',
        '<span class="text-warning">waits: Intrusion Detection is off</span>',
-       '<span class="text-warning">waits: Intrusion Detection is not in Divert mode</span>'])
+       '<span class="text-warning">waits: Intrusion Detection is not in Divert mode</span>',
+       '<span class="text-warning">handed to Suricata at the next Apply</span>',
+       '<span class="text-warning">not known: pf&#039;s rules could not be read</span>',
+       '<span class="text-danger">its rules still hand it to Suricata, which is not in Divert mode: Apply</span>',
+       '<span class="text-danger">its rules still hand it to Suricata, which is not in Divert mode: Apply</span>'])
 check('the destinations as the API gives them; those left out named, escaped, with why',
       [c['dest'], c['skipped']],
       ['<span dir="ltr">198.51.100.0/24, servers</span>',
