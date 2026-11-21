@@ -10,8 +10,9 @@ What is checked: while the plugin is on, every rule library OPNsense\\HotspotPol
 registered, in its order and at its priority, through registerFilterRule() alone; nothing while it is off or
 holds no policy, nor when the library is not there (a hook left behind by a removal that did not finish);
 an object that refuses a rule leaves the hook returning, not stopping the reload (os-xgs-npu issue 969); the
-hook calls by name only methods every one of them has. Then what the registered rules do, by pf's own way of
-choosing - a packet carrying one tag, the last a matching rule set, a match rule deciding nothing, the first
+hook calls by name only methods every one of them has; an inspected policy's passes registered with
+divert-to 8000 while Intrusion Detection is in Divert mode, and as without inspection otherwise. Then what
+the registered rules do, by pf's own way of choosing - a packet carrying one tag, the last a matching rule set, a match rule deciding nothing, the first
 quick match or else the last match deciding - to a packet from each kind of host to each kind of
 destination: a logged-in client of the zone reaches each allowed destination past this firewall through its
 pipes, and nothing else past it; what it sends to the firewall itself, inside an allowed network or not, and
@@ -125,6 +126,17 @@ for release, methods in (('26.7', CORE_26_7), ('26.7.3 to 26.7.8', CORE_26_7_3),
           (sorted({c[0] for c in got['calls']}), got['same'], len(got['calls']) > 0) if ok else got,
           (['registerFilterRule'], True, True))
 
+looked = config()
+looked['OPNsense']['HotspotPolicy']['policies']['policy']['inspect'] = '1'
+looked['OPNsense']['IDS'] = {'general': {'enabled': '1', 'mode': 'divert'}}
+got = hook(conf=looked)
+check('inspected, Intrusion Detection in Divert mode: each pass registered with divert-to 8000, nothing else diverted',
+      sorted({(c[1][1]['type'], c[1][1].get('divert-to')) for c in got['calls']}) if isinstance(got, dict) else got,
+      [('block', None), ('match', None), ('pass', '8000')])
+looked['OPNsense']['IDS']['general']['mode'] = 'netmap'
+got = hook(conf=looked)
+check('inspection asked, Intrusion Detection in another mode: the same rules as without it, none diverted',
+      [c[1] for c in got['calls']] if isinstance(got, dict) else got, [c[1] for c in hook()['calls']])
 check('off: no rule', hook(conf=config(enabled='0'))['calls'], [])
 check('no setting at all (a fresh install): no rule', hook(conf={'system': {}})['calls'], [])
 check('on, no policy: no rule', hook(conf=config(policies=False))['calls'], [])

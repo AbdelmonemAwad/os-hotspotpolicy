@@ -4,7 +4,7 @@
  #
  # Services: Captive Portal: Zone Policy (XGS: Hotspot Policy when os-xgs-npu is installed) - one policy for
  # each captive portal zone: where its logged-in clients may go past this firewall and how fast each of them
- # may download and upload, what of it is in force, and the settings.
+ # may download and upload, whether Suricata inspects it, what of it is in force, and the settings.
  #}
 
 <style>
@@ -83,6 +83,12 @@
             'zone_taken': "{{ lang._('another policy has its zone') }}",
             'empty': "{{ lang._('none of its destinations can be named: its clients reach nothing past this firewall') }}"
         };
+        /* a policy's inspection, as status.php says it: on, or why it waits */
+        const inspections = {
+            'on': "{{ lang._('handed to Suricata') }}",
+            'ids_off': "{{ lang._('waits: Intrusion Detection is off') }}",
+            'ids_mode': "{{ lang._('waits: Intrusion Detection is not in Divert mode') }}"
+        };
         const reasons = {
             'self': "{{ lang._('an address of this firewall') }}",
             'zero': "{{ lang._('every address') }}",
@@ -106,7 +112,8 @@
         /*
          * Four cards: the policies in force, the zones' clients now, the pipes changed by hand, the last
          * Apply. A fifth where os-xgs-npu is installed and a policy in force has a limit: whether XGS:
-         * Settings names the tag that keeps those connections with the host.
+         * Settings names the tag that keeps those connections with the host. And one where a policy in force
+         * asks for inspection: how many zones are handed to Suricata, and whether it runs.
          */
         function draw(data) {
             status = data;
@@ -119,7 +126,7 @@
                 $cards.append(card('bad', 'fa-wifi', "{{ lang._('Hotspot Policy') }}", "{{ lang._('Status could not be read.') }}",
                     data && data.errors ? data.errors.join(' ') : ''));
                 $.each(['hp-off', 'hp-alone', 'hp-kept', 'hp-untagged', 'hp-notag', 'hp-upload', 'hp-pending', 'hp-byhand',
-                    'hp-orphans', 'hp-pf'], function (i, id) {
+                    'hp-orphans', 'hp-pf', 'hp-ids', 'hp-suricata', 'hp-inspect-start', 'hp-inspect-kept'], function (i, id) {
                     $('#' + id).toggle(false);
                 });
                 return;
@@ -147,6 +154,20 @@
                         "{{ lang._('measured: 3.6 Gbit/s up and 4.0 Gbit/s down through 10 and 20 Mbit/s limits, on an XGS 3300') }}"));
             }
 
+            const ids = data.ids || {};
+            const asked = (c.inspected || 0) + (c.inspect_waits || 0);
+            if (on && asked) {
+                if (!c.inspected) {
+                    $cards.append(card('warn', 'fa-shield', "{{ lang._('Zones inspected') }}", count(0),
+                        "{{ lang._('Intrusion Detection is not on in Divert mode') }}"));
+                } else {
+                    $cards.append(card(ids.running === true ? 'ok' : (ids.running === false ? 'bad' : ''), 'fa-shield',
+                        "{{ lang._('Zones inspected') }}", count(c.inspected),
+                        ids.running === true ? "{{ lang._('Suricata is running') }}" : (ids.running === false ?
+                            "{{ lang._('Suricata is not running') }}" : "{{ lang._('whether Suricata runs is not known') }}")));
+                }
+            }
+
             $('#hp-off').toggle(!on);
             $('#hp-alone').toggle(on && !xgs.installed);
             $('#hp-kept').toggle(on && !!xgs.installed && !!xgs.named && c.limits > 0).text(plain(
@@ -161,6 +182,12 @@
             $('#hp-byhand').toggle(c.by_hand > 0);
             $('#hp-orphans').toggle(data.orphans > 0);
             $('#hp-pf').toggle(on && data.pf === false);
+            $('#hp-ids').toggle(on && c.inspect_waits > 0);
+            $('#hp-suricata').toggle(on && c.inspected > 0 && ids.running === false);
+            $('#hp-inspect-start').toggle(on && c.inspected > 0 && !!xgs.installed && !xgs.named);
+            $('#hp-inspect-kept').toggle(on && c.inspected > 0 && !!xgs.installed && !!xgs.named).text(plain(
+                "{{ lang._('Inspected zones\' connections carry the tag %s too, which XGS: Settings names, so they stay with the host, where Suricata sees them whole; not measured with this plugin yet.') }}"
+            ).replace('%s', data.tag));
         }
 
         function refresh() {
@@ -215,6 +242,18 @@
                             }).join(', ') + '</span>';
                         }
                         return out;
+                    },
+                    inspect: function (column, row) {
+                        if (row.inspect !== '1') {
+                            return '<span class="text-muted">-</span>';
+                        }
+                        const p = entries[row.uuid];
+                        const now = p && p.inspect ? p.inspect : null;
+                        if (!now) {
+                            return "{{ lang._('asked') }}";
+                        }
+                        return '<span class="' + (now === 'on' ? 'text-success' : 'text-warning') + '">' +
+                            (inspections[now] || escaped(now)) + '</span>';
                     },
                     limit: function (column, row) {
                         const value = row[column.id];
@@ -314,6 +353,10 @@
     <span id="hp-byhand" class="text-warning" style="display: none;">{{ lang._('Pipes changed by hand in Firewall: Shaper are kept as they are and named in their policy\'s row, until its command takes them back.') }}</span>
     <span id="hp-orphans" class="text-warning" style="display: none;">{{ lang._('Pipes of this plugin\'s that no policy needs any more are in Firewall: Shaper: Apply takes them out.') }}</span>
     <span id="hp-pf" class="text-warning" style="display: none;">{{ lang._('pf\'s rules could not be read: whether each policy is in force is not known.') }}</span>
+    <span id="hp-ids" class="text-warning" style="display: none;">{{ lang._('A policy asks for inspection and Intrusion Detection is not on in Divert mode: its zone is in force without inspection. Turn Intrusion Detection on in Services: Intrusion Detection: Administration with Divert (IPS) as its mode, then Apply here; this plugin never changes it.') }}</span>
+    <span id="hp-suricata" class="text-danger" style="display: none;">{{ lang._('Suricata is not running: what the inspected zones\' clients send past this firewall is dropped until it runs, as an intrusion prevention system that is down drops what is handed to it.') }}</span>
+    <span id="hp-inspect-start" class="text-warning" style="display: none;">{{ lang._('os-xgs-npu is installed: Suricata sees only how a connection the coprocessor takes over starts - in the lab on an XGS 3300 its last alert came in a connection\'s first 10 seconds, on less than a tenth of its bytes. To inspect a zone whole, set a tag in Settings and name it in XGS: Settings, Never offloaded by a rule\'s tag; this plugin never changes XGS: Settings.') }}</span>
+    <span id="hp-inspect-kept" style="display: none;"></span>
 </div>
 
 <ul class="nav nav-tabs" data-tabs="tabs" id="maintabs">
@@ -332,6 +375,7 @@
                     <th data-column-id="destinations" data-type="string" data-formatter="destinations">{{ lang._('Allowed destinations') }}</th>
                     <th data-column-id="download" data-type="string" data-formatter="limit">{{ lang._('Download per client') }}</th>
                     <th data-column-id="upload" data-type="string" data-formatter="limit">{{ lang._('Upload per client') }}</th>
+                    <th data-column-id="inspect" data-type="string" data-formatter="inspect">{{ lang._('Inspection') }}</th>
                     <th data-column-id="description" data-type="string">{{ lang._('Description') }}</th>
                     <th data-column-id="state" data-type="string" data-formatter="state" data-sortable="false">{{ lang._('State') }}</th>
                     <th data-column-id="commands" data-width="9em" data-formatter="commands" data-sortable="false">{{ lang._('Commands') }}</th>
@@ -353,6 +397,9 @@
         </div>
         <div class="text-muted hp-note">
             {{ lang._('Each limit is per client: pipes in Firewall: Shaper with this plugin\'s origin, a download and an upload pipe for IPv4 and for IPv6, each client\'s address a queue of its own. Each Apply reloads the filter, and os-xgs-npu then takes every connection out of the coprocessor; each goes back to it as it carries traffic.') }}
+        </div>
+        <div class="text-muted hp-note">
+            {{ lang._('Inspection hands a zone\'s traffic past this firewall to Suricata through its own rules, in Intrusion Detection\'s Divert (IPS) mode: each zone on its own, and Intrusion Detection\'s settings as you set them. Suricata\'s alerts and blocks are on its own pages, Services: Intrusion Detection. Turning inspection on or off cuts the zone\'s connections at Apply, so each opens again under the new rules.') }}
         </div>
         <div class="hp-foot">
             <button id="applyPoliciesAct" class="btn btn-primary" type="button"><b>{{ lang._('Apply') }}</b> <i id="hp-policies-progress"></i></button>

@@ -12,10 +12,15 @@ Apply cuts the connections a changed policy no longer allows. Where
 os-xgs-npu is installed, the rules that carry a limit set a tag that
 XGS: Settings, Never offloaded by a rule's tag, can name, which keeps
 those connections with the host, and connections are cut on the
-coprocessor first. Tested on two XGS appliances on 2026-11-22, and on
-the XGS 136 again after the cut's fix on 2026-11-30; through one's
-ports the limits kept to their pipes with the tag named. Off by
-default.
+coprocessor first. A policy can also hand its zone's traffic past the
+firewall to Suricata, through the zone's own rules, while Intrusion
+Detection is on in Divert mode; Intrusion Detection's settings are never
+changed, and an inspected rule sets the same tag, since on the
+coprocessor Suricata sees only how a connection starts. Tested on two
+XGS appliances on 2026-11-22, and on the XGS 136 again after the cut's
+fix on 2026-11-30; through one's ports the limits kept to their pipes
+with the tag named. Inspection is not measured with this plugin on an
+appliance yet. Off by default.
 
 Plugin Changelog
 ================

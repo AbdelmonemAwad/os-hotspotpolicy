@@ -23,8 +23,10 @@
  * section, and leaves one the owner's rules name; a bad id for --reclaim is refused; a save that fails or a
  * configuration that cannot be read stops it with one JSON answer that says why, exit 0. And status.php: each
  * policy in force or why not, applied or not against pf's labels, its clients from the zone's table, its
- * pipes changed by hand, the tag against XGS: Settings', the last Apply; and the same answer when the
- * configuration cannot be read.
+ * pipes changed by hand, the tag against XGS: Settings', the last Apply; inspection - each policy's, on or
+ * waiting for Intrusion Detection in Divert mode, the zones inspected, whether Suricata runs through a stand-in
+ * pgrep, read only where a policy asks for it - and Apply's note for one that waits; and the same answer when
+ * the configuration cannot be read.
  *
  *   php tools/test-apply.php
  */
@@ -499,6 +501,36 @@ check($broken['code'] === 0 && $broken['answer'] === ['status' => 'failed', 'err
 $zoneoff = $applied['config'];
 $zoneoff['OPNsense']['captiveportal']['zones']['zone']['enabled'] = '0';
 check(run_script('status.php', $zoneoff)['answer']['policies'][0]['state'] === 'zone_off', 'status: a zone off');
+
+/* inspection: Intrusion Detection as config.xml holds it, Suricata's process through a stand-in pgrep */
+file_put_contents($tmp . '/pgrep', "#!/bin/sh\necho \"\$*\" >> \"\$TEST_LOG\"\nexit \${TEST_SURICATA:-1}\n");
+chmod($tmp . '/pgrep', 0755);
+$pgrep = ['HOTSPOTPOLICY_PGREP' => $tmp . '/pgrep'];
+$plain = run_script('status.php', $applied['config'], [], $pgrep);
+check($plain['answer']['ids'] === ['enabled' => false, 'mode' => 'pcap', 'ready' => false, 'running' => null] &&
+    $plain['answer']['policies'][0]['inspect'] === null && !in_array('-x suricata', $plain['log'], true),
+    'status: no policy asks for inspection - Suricata not looked for, nothing said of it');
+$looked = $applied['config'];
+$looked['OPNsense']['HotspotPolicy']['policies']['policy'][0]['inspect'] = '1';
+$waits = run_script('status.php', $looked, [], $pgrep)['answer'];
+check($waits['policies'][0]['inspect'] === 'ids_off' && $waits['counts']['inspected'] === 0 && $waits['counts']['inspect_waits'] === 1,
+    'status: inspection asked, Intrusion Detection off - the policy waits, and says why');
+$looked['OPNsense']['IDS'] = ['general' => ['enabled' => '1', 'mode' => 'divert']];
+$run = run_script('status.php', $looked, [], $pgrep + ['TEST_SURICATA' => '0']);
+check($run['answer']['policies'][0]['inspect'] === 'on' && $run['answer']['counts']['inspected'] === 1 &&
+    $run['answer']['ids'] === ['enabled' => true, 'mode' => 'divert', 'ready' => true, 'running' => true] &&
+    in_array('-x suricata', $run['log'], true), 'status: inspected, in Divert mode, Suricata running by its process name');
+$run = run_script('status.php', $looked, [], $pgrep + ['TEST_SURICATA' => '1']);
+check($run['answer']['ids']['running'] === false, 'status: Suricata not running, said');
+$run = run_script('status.php', $looked, [], $pgrep + ['TEST_SURICATA' => '3']);
+check($run['answer']['ids']['running'] === null, 'status: pgrep failing - whether Suricata runs not known, never guessed');
+$run = run_script('status.php', $looked, [], $pgrep + ['TEST_SURICATA' => '0']);
+check($run['answer']['policies'][0]['applied'] === false, 'status: inspection turned on and not applied - the labels differ, said');
+$looked['OPNsense']['IDS']['general']['mode'] = 'netmap';
+$note = run_script('apply.php', $looked);
+check(($note['answer']['status'] ?? '') === 'ok' && (bool)preg_grep('/^Guests: not inspected yet - Intrusion Detection is not in Divert ' .
+    'mode, so its rules hand nothing to Suricata until it is$/', $note['answer']['notes'] ?? []),
+    'Apply: a policy whose inspection waits - in force, and its note says why - ' . json_encode($note['answer']['notes'] ?? null));
 
 echo $failed ? "$failed of $checks checks failed\n" : "$checks checks passed\n";
 exit($failed ? 1 : 0);

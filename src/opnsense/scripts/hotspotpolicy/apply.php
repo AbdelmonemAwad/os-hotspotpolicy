@@ -269,6 +269,10 @@ foreach ($after['policies'] as $uuid => $policy) {
             $notes[] = $name . ': none of its destinations can be named any more, so its clients reach nothing past this firewall';
             break;
     }
+    if ($policy['inspect'] === 'ids_off' || $policy['inspect'] === 'ids_mode') {
+        $notes[] = $name . ': not inspected yet - Intrusion Detection is ' . ($policy['inspect'] === 'ids_off' ? 'off' :
+            'not in Divert mode') . ', so its rules hand nothing to Suricata until it is';
+    }
     foreach ($policy['skipped'] as $entry => $why) {
         $notes[] = sprintf('%s: %s left out (%s)', $name, $entry, $why === 'self' ? 'an address of this firewall' :
             ($why === 'port' ? 'an alias of ports' : 'not an address, a network, an interface\'s network or an alias'));

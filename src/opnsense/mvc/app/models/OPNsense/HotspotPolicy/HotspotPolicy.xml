@@ -18,8 +18,8 @@
                 <Required>Y</Required>
                 <Default>0</Default>
             </enabled>
-            <!-- The pf tag a pass with a pipe sets (settled point nq4a), for XGS: Settings, Never offloaded by a
-                 rule's tag, which keeps with the host every connection that carries it; empty, none. A letter
+            <!-- The pf tag a pass with a pipe, or an inspected one, sets (settled point nq4a), for XGS:
+                 Settings, Never offloaded by a rule's tag, which keeps with the host every connection that carries it; empty, none. A letter
                  first, then what XGS: Settings' tag takes; library Rules writes it quoted, so a word that is
                  one of pfctl's keywords (limit, queue, state...) is a name like any other. -->
             <tag type="TextField">
@@ -68,6 +68,14 @@
                     <Mask>/^([0-9]{1,4}(\.[0-9]{1,3})?)?$/</Mask>
                     <ValidationMessage>Mbit/s per client, from 0.1 to 4000, or empty for no limit.</ValidationMessage>
                 </upload>
+                <!-- Phase 2 (settled point nq8a): the zone's passes handed to Suricata in its Divert (IPS)
+                     mode by divert-to, while Intrusion Detection is on in that mode; the Intrusion
+                     Detection's own settings are never changed. Off by default: an IPS that is not running
+                     drops what is handed to it. -->
+                <inspect type="BooleanField">
+                    <Required>Y</Required>
+                    <Default>0</Default>
+                </inspect>
                 <description type="DescriptionField">
                     <Required>N</Required>
                 </description>

@@ -11,7 +11,10 @@
  * saved and not applied says so; the logged-in clients of each zone with a policy (the portal's table of
  * them, `pfctl -T show`); what os-xgs-npu is told to keep with the host (XGS: Settings, Never offloaded by
  * a rule's tag) against the tag the plugin's passes set (settled point nq4a: the page asks the owner to
- * name it there, the plugin never writes os-xgs-npu's settings); and the last Apply and cut.
+ * name it there, the plugin never writes os-xgs-npu's settings); whether Intrusion Detection is on in
+ * Divert mode and Suricata running, for the policies that ask for inspection (settled point nq8a: an
+ * inspected zone's traffic past this firewall is dropped while Suricata does not run); and the last Apply
+ * and cut.
  *
  * Nothing here writes but the system log, when something stops it. One JSON answer, exit 0.
  */
@@ -24,6 +27,7 @@ use OPNsense\HotspotPolicy\Rules;
 $state = getenv('HOTSPOTPOLICY_STATE') ?: '/var/db/os-hotspotpolicy';
 $pfctl = getenv('HOTSPOTPOLICY_PFCTL') ?: '/sbin/pfctl';
 $project = getenv('HOTSPOTPOLICY_PROJECT') ?: '/usr/local/opnsense/scripts/xgs';
+$pgrep = getenv('HOTSPOTPOLICY_PGREP') ?: '/bin/pgrep';
 
 function json_file($path)
 {
@@ -85,7 +89,7 @@ $orphans = count($plan['delete']);
 
 $policies = [];
 $counts = ['policies' => count($in['policies']), 'in_force' => 0, 'clients' => 0, 'by_hand' => 0, 'limits' => 0,
-    'uploads' => 0, 'pending' => 0];
+    'uploads' => 0, 'pending' => 0, 'inspected' => 0, 'inspect_waits' => 0];
 $tables = [];
 foreach ($in['policies'] as $policy) {
     $b = $built['policies'][$policy['uuid']];
@@ -101,6 +105,7 @@ foreach ($in['policies'] as $policy) {
         'upload' => $policy['upload'],
         'clients' => null,
         'applied' => null,
+        'inspect' => $b['inspect'],
     ];
     $want = in_array($b['state'], ['in_force', 'empty'], true) ? $b['labels'] : [];
     $now = $held === null || $b['zoneid'] === null ? null : array_keys($held[(string)$b['zoneid']] ?? []);
@@ -133,6 +138,11 @@ foreach ($in['policies'] as $policy) {
         if (is_int(Rules::kbit($policy['upload']))) {
             $counts['uploads']++;
         }
+        if ($b['inspect'] === 'on') {
+            $counts['inspected']++;
+        } elseif ($b['inspect'] !== null) {
+            $counts['inspect_waits']++;
+        }
     }
     foreach ($pipes[$policy['uuid']] ?? [] as $pipe) {
         if (in_array($pipe['state'], ['by_hand', 'off'], true)) {
@@ -149,6 +159,12 @@ $enabledZones = 0;
 foreach ($in['zones'] as $zone) {
     $enabledZones += $zone['enabled'] ? 1 : 0;
 }
+/* Suricata, read only where a policy asks for inspection: its process by name, as the rc script starts it */
+$running = null;
+if ($counts['inspected'] + $counts['inspect_waits'] > 0) {
+    exec(escapeshellarg($pgrep) . ' -x suricata 2>/dev/null', $found, $code);
+    $running = $code === 0 ? true : ($code === 1 ? false : null);
+}
 $apply = json_file($state . '/apply.json');
 $cut = json_file($state . '/state.json');
 
@@ -160,6 +176,8 @@ echo json_encode([
     'xgs' => ['installed' => $installed, 'flow_tag' => $flowTag,
         'named' => $installed && $in['tag'] !== '' && $flowTag === $in['tag']],
     'zones' => $enabledZones,
+    'ids' => ['enabled' => $in['ids']['enabled'], 'mode' => $in['ids']['mode'], 'ready' => Rules::inspection($in) === null,
+        'running' => $running],
     'pf' => $held !== null,
     'orphans' => $orphans,
     'counts' => $counts,

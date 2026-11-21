@@ -1,6 +1,6 @@
 # Working on this
 
-A plugin, written, not released: one policy per captive portal zone, set in one place - the destinations its logged-in clients may reach past this firewall, and how fast each of them may download and upload. Its first part is the destinations and the limits; inspection is for a later part.
+A plugin, written, not released: one policy per captive portal zone, set in one place - the destinations its logged-in clients may reach past this firewall, and how fast each of them may download and upload. Its first part is the destinations and the limits; its second, inspection by Suricata, zone by zone.
 
 It is one part of the [os-xgs-npu](https://github.com/AbdelmonemAwad/os-xgs-npu) project, and works the same way.
 

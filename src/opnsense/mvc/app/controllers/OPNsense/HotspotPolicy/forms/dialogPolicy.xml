@@ -35,6 +35,12 @@
         <help>How much each logged-in client may upload at most, as Download. Upload limits are not measured yet through an XGS appliance's ports: an upload through such a limit stopped after its first second while the limit acted where the upload comes in; it now acts on the upload's way out of this firewall.</help>
     </field>
     <field>
+        <id>policy.inspect</id>
+        <label>Inspect with Suricata</label>
+        <type>checkbox</type>
+        <help>Hand what the zone's logged-in clients send past this firewall, and the replies, to Suricata (Services: Intrusion Detection) in its Divert (IPS) mode: through this zone's rules alone, so Intrusion Detection's list of interfaces is not changed and Suricata is not restarted. It needs Intrusion Detection on, with Divert (IPS) as its mode, which this plugin never changes; until then the policy is in force without inspection, and its row says so. While Suricata is not running, what is handed to it is dropped: the zone's clients reach nothing past this firewall. What they send to the firewall itself is not inspected by it. Not run on an appliance with this plugin yet.</help>
+    </field>
+    <field>
         <id>policy.description</id>
         <label>Description</label>
         <type>text</type>

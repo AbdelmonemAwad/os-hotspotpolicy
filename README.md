@@ -15,15 +15,15 @@
 
 # Hotspot Policy for OPNsense
 
-One policy for each captive portal zone, set on one page: the destinations its logged-in clients may reach past this firewall, and how fast each of them may download and upload.
+One policy for each captive portal zone, set on one page: the destinations its logged-in clients may reach past this firewall, how fast each of them may download and upload, and whether Suricata inspects what they send.
 
-> **Written, not released (2026-11-20).** The first part is here: each zone's allowed destinations and
-> its limits per client. Inspection is a later part. Off by default. Its lab ran on the second XGS 3300
-> and the XGS 136 on 2026-11-22, and on the XGS 136 again after the cut's fix on 2026-11-30: what ran there,
-> with its figures, is under [What is tested](#what-is-tested), and what has not run yet under
-> [Not yet, and why](#not-yet-and-why). Through an XGS appliance's ports
-> the limits kept to their pipes with the plugin's tag named in XGS: Settings, measured on the second
-> XGS 3300 ([below](#on-an-xgs-appliance)).
+> **Written, not released (2026-11-22).** Both parts are here: each zone's allowed destinations and
+> its limits per client (phase 1), and inspection by Suricata, zone by zone (phase 2). Off by default.
+> Its lab ran on the second XGS 3300 and the XGS 136 on 2026-11-22, and on the XGS 136 again after the cut's
+> fix on 2026-11-30: what ran there, with its figures, is under [What is tested](#what-is-tested), and what
+> has not run yet under [Not yet, and why](#not-yet-and-why). Through an XGS appliance's ports the limits
+> kept to their pipes with the plugin's tag named in XGS: Settings, measured on the second XGS 3300
+> ([below](#on-an-xgs-appliance)). Inspection has not run on an appliance with this plugin yet.
 
 <p align="center"><b>Contents:</b> <a href="#what-it-does">What it does</a> &middot; <a href="#on-an-xgs-appliance">On an XGS appliance</a> &middot; <a href="#what-it-does-not-do">What it does not do</a> &middot; <a href="#not-yet-and-why">Not yet, and why</a> &middot; <a href="#what-is-tested">What is tested</a> &middot; <a href="#installation">Installation</a> &middot; <a href="#updates">Updates</a> &middot; <a href="#where-it-fits">Where it fits</a> &middot; <a href="#licence">Licence</a></p>
 
@@ -42,6 +42,9 @@ one page, off by default. A policy per zone of Services: Captive Portal:
   queue of its own. The download is limited on the pass, the upload on its way out of this firewall.
   Through an XGS appliance's ports they keep to their pipes only with the plugin's tag named in XGS:
   Settings ([below](#on-an-xgs-appliance));
+- **whether Suricata inspects it** - *Inspect with Suricata*, off by default: what its logged-in clients
+  send past this firewall, and the replies, handed to Suricata in Intrusion Detection's Divert (IPS) mode,
+  [below](#inspection);
 - **the firewall itself and the zone's own segment are never decided by a policy.** What a zone's clients
   reach on the firewall - its web GUI, SSH, DNS, the portal's own pages - and what they send to their own
   segment's multicast, broadcast and link-local addresses (mDNS, SSDP, IGMP, which an mDNS repeater, a UDP
@@ -113,6 +116,24 @@ pf to hold the new rules - the filter reload returns before pf may - a second at
 if they do not come (a filter reload that failed), it cuts the connections of the plugin's rules that are
 gone and leaves each changed zone's others for the next Apply, as the old rules would make them again.
 
+<a id="inspection"></a>**Inspection** (phase 2) is the zone's own passes handed to Suricata, `divert-to 8000`: the one
+divert target OPNsense offers ("Intrusion Detection", core's `list_divert_sockets.php`), where Suricata
+listens in its Divert (IPS) mode. So each zone is inspected or not on its own, from this page, and
+Intrusion Detection's settings - its one list of interfaces, its mode - are never changed by the plugin,
+nor is Suricata restarted for it: the way phase 0 settled (nq8a), rather than adding the zone's interface
+to that list, which every change of restarts Suricata for every interface. Only while Intrusion Detection is
+on in Divert mode: pf drops what a rule diverts while divert(4) is not loaded, and divert(4) what reaches a
+port nobody listens on, so in any other mode the plugin diverts nothing, the policy stays in force without
+inspection, and its row and Apply say why. While Suricata is not running in Divert mode, what is handed to
+it is dropped - an intrusion prevention system fails closed, as OPNsense's own divert rules do - and the page
+says so in red. pf sends a packet to Suricata first and to the pass's pipes when Suricata gives it back
+(FreeBSD's `pf_test()`), so a download limit and inspection go together on one pass; the upload's pipe is on
+its way out, after Suricata. What a zone's clients send to the firewall itself, and to their own segment,
+is not diverted by the plugin: no mark and no block carries it.
+Turning inspection on or off changes the passes' labels, so Apply cuts the connections the old rules made -
+pf keeps the rule a connection was made by, its divert with it. Suricata's alerts, rules and blocks stay on
+its own pages, Services: Intrusion Detection.
+
 **Removal** leaves the configuration as it was before the plugin: switched off, the filter reloaded without
 its rules, every connection its rules made cut, its pipes taken out of the Traffic Shaper's model and of
 dummynet - one the owner's own rules name is left - and its own section of config.xml, its policies with it.
@@ -128,7 +149,7 @@ through a pair of pipes masked per client - and a portal zone in hardware as os-
 through a 10 Mbit/s upload pipe and a 20 Mbit/s download pipe, **3,623.9 Mbit/s up and 3,974.2 Mbit/s down**,
 the connection in hardware by its tenth second.
 
-So a pass with a pipe sets a pf tag - `hotspot_limit` by default, Settings' *Tag of limited connections*,
+So a pass with a pipe sets a pf tag - `hotspot_limit` by default, Settings' *Tag of limited and inspected connections*,
 written quoted so that any name the setting takes loads, a word pfctl reads as one of its keywords (`limit`,
 `queue`, `state`) among them - and the page asks the owner to name it in **XGS: Settings, Never offloaded by
 a rule's tag**: os-xgs-npu then keeps every connection that carries it with the host. With the tag named,
@@ -143,6 +164,14 @@ far end, the sender capped at 300 Mbit/s: with the tag not named, **300 Mbit/s t
 limit**, the connection in hardware by its tenth second; with the tag named, **19.4 of 20 Mbit/s down and
 9.70 of 10 up** over 15 s, and no flow of either in hardware.
 
+Inspection has the same limit on the coprocessor: Suricata sees how a connection starts and nothing after it
+takes the connection over. Phase 0's A5 on the second XGS 3300 (2026-11-20) measured it, with a temporary
+rule of its own and Suricata in Divert mode: the last alert came within a connection's first 10 seconds, on
+less than a tenth of its bytes. So an inspected pass sets the same tag as a pass with a pipe, and with the
+tag named in XGS: Settings its connections stay with the host, where Suricata sees them whole - at the
+host's speed, not the coprocessor's. Without the tag named the page says, on a line of its own, that only a
+connection's start is seen. Not measured with this plugin yet.
+
 With os-xgs-npu, Apply's cut drops the connections on the coprocessor first, by os-xgs-npu's own `hwdrop.py`
 (5 s for it in a thread of its own, after which the pf cut goes on), and hands them back to the host after the
 pf states are killed, so pf decides their frames again - on the second XGS 3300 a 300 Mbit/s connection in
@@ -152,7 +181,10 @@ as it carries traffic.
 
 ## What it does not do
 
-- **Inspection** - the plan's later part, Suricata per zone.
+- **Intrusion Detection's settings** - never written: its mode, its interfaces, its rules and Suricata itself
+  are the owner's, on Services: Intrusion Detection. A zone is inspected only while it is on in Divert mode.
+- **Inspection before login, or of what goes to the firewall itself** - only what a zone's logged-in clients
+  send past this firewall, and its replies.
 - **Destinations before login** - a walled garden: a policy applies to a zone's logged-in clients only, the
   portal's table of them; what a client reaches before logging in is the portal's, its allowed addresses.
 - **Ports** - a destination is an address, a network, an interface's network or an alias; not a port.
@@ -191,6 +223,9 @@ as it carries traffic.
   change is in pf and dummynet on the host, and its cause has not been found.
 - **A plain OPNsense** - not run: the lab's virtual machines are started from an elevated window on the
   test PC, which this lab has not had.
+- **Inspection with this plugin** - not run on an appliance yet: its divert rules loaded by pfctl, Suricata's
+  alerts for a zone's client, a zone dropped while Suricata is stopped, a limit and inspection on one pass,
+  the tag keeping an inspected zone with the host. Phase 0's A5 is its lab's, with its own rule.
 - **Many clients behind one pipe** - not measured.
 - **os-xgs-npu keeping a pf rule with a pipe with the host by itself** - phase 0's other way (`flow_exclude`
   does that today for the Traffic Shaper's own ipfw rules only, not for a pf rule's `dnpipe`): a change of
@@ -285,10 +320,10 @@ unchanged; the same two zones and jails, the host's path only:
 - **the removal** with two policies in force, one inspected, and a stream running: no rule, pipe, section or
   file left, the stream cut, no package taken away.
 
-**Away from an appliance**, from this branch, on 2026-11-20 and again at its tip on 2026-11-30 - the
-checks, run under Python 3.14, PHP 8.5 and node 24:
+**Away from an appliance**, from this branch, on 2026-11-22 and again at its tip on 2026-11-30 - the
+checks, run under Python 3.14, PHP 8.5 and node 24 (phase 1's first on 2026-11-20):
 
-- **the rules and the pipes** - `tools/test-rules.php`, 91 checks: config.xml read as OPNsense hands it over,
+- **the rules and the pipes** - `tools/test-rules.php`, 103 checks: config.xml read as OPNsense hands it over,
   one row or many or none, the firewall's own addresses among it; a limit's bounds; each kind of destination
   and each refusal - the firewall itself, an interface's address of it, its own address typed, a /0
   network, a port alias, a name that is none - and a list's own faults; a pipe's fingerprint and fields;
@@ -302,28 +337,36 @@ checks, run under Python 3.14, PHP 8.5 and node 24:
   one), the
   tag quoted and only on a pass with a pipe, a pfctl keyword as the tag, a pipe off or gone left out, the
   labels and what changes them, a zone off, gone, without its rules or taken, a policy closed, priority 1000;
-- **the firewall hook** - `tools/test-firewall-hook.py`, 39 checks: every rule registered through
+  and inspection - Intrusion Detection read as its model holds it, each pass of an inspected policy given
+  `divert-to 8000` only while it is on in Divert mode and as without inspection otherwise, why it waits said,
+  the tag on an inspected pass with or without a pipe, the labels changed by inspection alone, no mark and no
+  block diverted, nothing for a policy not in force;
+- **the firewall hook** - `tools/test-firewall-hook.py`, 41 checks: every rule registered through
   `registerFilterRule()` on OPNsense 26.7, 26.7.3 to 26.7.8 and 27.1 as 26.7.8 announces it, nothing while
-  off, without the library or when a rule is refused; and what the rules do by pf's own way of choosing to
+  off, without the library or when a rule is refused, an inspected policy's passes with `divert-to 8000` in
+  Divert mode and none in another; and what the rules do by pf's own way of choosing to
   a packet from each kind of host to each kind of destination - an allowed one passed with its family's
   download pipe and the tag and through its upload pipe on the way out, nothing else's way out piped, any other past the firewall blocked, the firewall's own addresses inside an allowed
   network and the zone's own multicast, broadcast and link-local addresses (with a list, with `any`, with a
   listed network that holds them) **never decided by the plugin's rules**, anyone else's traffic not touched;
-- **the rules as OPNsense writes them** - `tools/test-render.php`, 18 checks: the same rules turned into pf's
+- **the rules as OPNsense writes them** - `tools/test-render.php`, 20 checks: the same rules turned into pf's
   text by OPNsense's own `Rule.php` and `FilterRule.php`, those of opnsense/core 26.7.9 (fetched by the
   checks at that tag) and of the 26.7 tree the project keeps: no rule commented out, the marks as `match`
   rules neither quick nor logged, the zone's segment a line an entry with `(igb2:broadcast)`, each keyword
   where it belongs, `dnpipe (0, 10000)`, `match out inet from {any} to {any} received-on igb2 tagged
   "hotspot_limit" dnpipe 10002`, `tag "limit"`, an alias as its macro, an interface's network as pf's
-  dynamic one;
-- **Apply and the page's status** - `tools/test-apply.php`, 35 checks: `apply.php` and `status.php` with
+  dynamic one, `dnpipe (0, 10000) divert-to 8000` on an inspected pass and
+  `tag "hotspot_limit" ... divert-to 8000` on one without a limit, no mark and no block diverted;
+- **Apply and the page's status** - `tools/test-apply.php`, 42 checks: `apply.php` and `status.php` with
   stand-ins of OPNsense's models, configd, pfctl and dnctl - four pipes made and recorded, saved once, the
   shaper reloaded, Apply again changing nothing, a limit changed in place, a pipe by hand kept and taken
   back, kept while its policy is off, a limit cleared out of the model with its numbers left for after the
   filter reload, carried to the next Apply, a pipe dummynet does not hold failing the Apply, a refusal saving
   nothing, a save that fails and a configuration that cannot be read answered, the removal's steps; the
   status of each policy, applied or not, its clients, its pipes by hand, the tag against XGS: Settings', a
-  configuration that cannot be read;
+  configuration that cannot be read; inspection - waiting with Intrusion Detection off, on in Divert mode,
+  Suricata running, not running or not known through a stand-in pgrep that is asked only when a policy wants
+  inspection, inspection turned on and not applied yet, Apply's note for a policy whose inspection waits;
 - **the cut** - `tools/test-cut.py`, 39 checks: pf's states as OPNsense 26.7 prints them
   (`tools/fixtures/states-26.7.txt`, every address a documentation one) held by a stand-in pfctl that kills
   them as pf does, `-M` among it; the firewall's addresses and broadcast ones from ifconfig; each kind of
@@ -333,14 +376,16 @@ checks, run under Python 3.14, PHP 8.5 and node 24:
   hardware first and handed back through a stand-in of os-xgs-npu's `hwdrop.py`, a hardware step past its
   deadline, without it; the wait for pf, and a cut whose rules never come; dummynet's leftovers deleted
   after the kills unless a rule names them; the removal's `--all`, nothing to go by;
-- **the model** - `tools/test-model.php`, 23 checks: each refusal on its field, the firewall's own address
+- **the model** - `tools/test-model.php`, 24 checks: each refusal on its field, the firewall's own address
   typed, a zone's second policy wherever the changed one stands, a policy not changed not judged again, the
-  model's XML in step with the library;
+  model's XML in step with the library, inspection off by default;
 - **the page's API** - `tools/test-mvc.php`, 26 checks: Apply's order, nothing after a failed first step,
-  taking back with its id quoted, a save that cannot touch a policy's record of its pipes, an answer that is
+  the grid's fields with inspection among them, taking back with its id quoted, a save that cannot touch a policy's record of its pipes, an answer that is
   no object;
-- **the page's script** - `tools/test-page.py`, 28 checks, under node with a stand-in jQuery: the cards and
-  the fifth, each quiet line, the formatters, taking back, Apply, that nothing on the page says an upload
+- **the page's script** - `tools/test-page.py`, 36 checks, under node with a stand-in jQuery: the cards and
+  the fifth, each quiet line, the formatters, the inspection card - Suricata running, not running, not known,
+  waiting for Divert mode - and its lines, on the coprocessor with the tag named or not, nothing of it while
+  the plugin is off, the grid's inspection column, taking back, Apply, that nothing on the page says an upload
   limit holds and no string the GUI shows that any limit or pipe holds;
 - **the installation** - `tools/test-install.py`, 32 checks, in a temporary root: every file laid down with
   its mode and taken away, the menu, nothing copied with a syntax error, Apply's order and its stop, the
@@ -348,16 +393,36 @@ checks, run under Python 3.14, PHP 8.5 and node 24:
   there;
 - **the self-update** - `tools/test-self-update.py`, 67 checks: os-blocklists' 45, and 22 for a repository
   with no release, said as none, not as a failure;
-- **the strings** - `tools/check-strings.py`: each of the 94 strings the GUI shows is in `source.json`, and
-  all 94 have their Arabic in opnsense-arabic;
+- **the strings** - `tools/check-strings.py`: each of the 111 strings the GUI shows is in `source.json`; 106
+  have their Arabic in opnsense-arabic, the other 5 not yet;
 - **the rest** - every installed file removed by the uninstaller (`tools/check-uninstall.sh`), `php -l`,
   `py_compile` and pyflakes, `sh -n`, XML and JSON, nothing private, no Arabic in the code, the copyright
   line; and, by hand, the page kit (kit).
 
-Not tested: a plain OPNsense and the XGS 136's ports (above); in the checks,
-OPNsense's models themselves - the tests give stand-ins of them - and pfctl itself: the rules are checked as
-OPNsense writes them, and pfctl loaded them in the lab on both appliances; the page's look, which is seen,
-not checked.
+Not tested: a plain OPNsense, the XGS 136's ports and inspection on an appliance (above and below); in the
+checks, OPNsense's models themselves - the tests give stand-ins of them - pfctl and Suricata themselves: the
+rules are checked as OPNsense writes them, and pfctl loaded them in the lab on both appliances, but no check
+diverts a packet; the page's look, which is seen, not checked.
+
+**Inspection, not yet run on an appliance.** What its lab runs, on the second XGS 3300 and then the XGS 136,
+the plugin installed from XGS: Updates' Plugins tab, config.xml saved first and put back after:
+
+1. A zone with an inspected policy, Intrusion Detection off: the policy in force without inspection, its row
+   and Apply say why, `pfctl -sr` holds no `divert-to` of the plugin's.
+2. Intrusion Detection on in Divert mode with one alert rule a client's download sets off, Apply again: each
+   of the zone's passes holds `divert-to 8000` in `pfctl -sr`, the marks and the block none; the zone's
+   connections opened before Apply cut; Intrusion Detection's interfaces and mode in config.xml as they were,
+   Suricata not restarted by the plugin.
+3. A zone client's download with the flow maker on and the tag not named: the alerts for its start only, as
+   phase 0's A5; the page's line saying so.
+4. The same with the tag named in XGS: Settings: no flow of it in `configctl xgs flows`, the alerts for the
+   whole download; the throughput recorded.
+5. A limit and inspection on one pass: the download kept to its pipe and inspected.
+6. Suricata stopped while in Divert mode: the zone's clients reach nothing past the firewall, the page's red
+   line; started again, they do; the firewall itself still reached.
+7. A second zone without inspection on the same box: none of its traffic reaches Suricata.
+8. Inspection turned off and Apply: no `divert-to` left, the connections cut once.
+9. The removal: no rule of the plugin's in pf, Intrusion Detection's settings as before the plugin.
 
 ## Installation
 
