@@ -400,7 +400,7 @@ checks, run under Python 3.14, PHP 8.5 and node 24 (phase 1's first on 2026-11-2
 - **the page's API** - `tools/test-mvc.php`, 26 checks: Apply's order, nothing after a failed first step,
   the grid's fields with inspection among them, taking back with its id quoted, a save that cannot touch a policy's record of its pipes, an answer that is
   no object;
-- **the page's script** - `tools/test-page.py`, 38 checks, under node with a stand-in jQuery: the cards and
+- **the page's script** - `tools/test-page.py`, 42 checks, under node with a stand-in jQuery: the cards and
   the fifth, each quiet line, the formatters, the inspection card - Suricata running, not running, not known,
   waiting for Divert mode or for the next Apply, red for a zone still diverted - and its lines, the red one for
   that zone, on the coprocessor with the tag named or not, nothing of it while the plugin is off, the grid's
@@ -412,8 +412,8 @@ checks, run under Python 3.14, PHP 8.5 and node 24 (phase 1's first on 2026-11-2
   there;
 - **the self-update** - `tools/test-self-update.py`, 67 checks: os-blocklists' 45, and 22 for a repository
   with no release, said as none, not as a failure;
-- **the strings** - `tools/check-strings.py`: each of the 115 strings the GUI shows is in `source.json`, and
-  all 115 have their Arabic in opnsense-arabic;
+- **the strings** - `tools/check-strings.py`: each of the 118 strings the GUI shows is in `source.json`, and
+  all 118 have their Arabic in opnsense-arabic;
 - **the rest** - every installed file removed by the uninstaller (`tools/check-uninstall.sh`), `php -l`,
   `py_compile` and pyflakes, `sh -n`, XML and JSON, nothing private, no Arabic in the code, the copyright
   line; and, by hand, the page kit (kit).

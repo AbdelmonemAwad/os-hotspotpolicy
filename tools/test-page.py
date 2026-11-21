@@ -123,7 +123,8 @@ function cards() {
 }
 function quiet() {
     const out = {};
-    QUIET.forEach(function (id) { if (elements[id] && elements[id].shown) { out[id] = elements[id].txt; } });
+    /* an explanation's text is in its inner element, the one full help shows */
+    QUIET.forEach(function (id) { if (elements[id] && elements[id].shown) { out[id] = (elements[id + '-help'] || elements[id]).txt; } });
     return out;
 }
 '''
@@ -208,6 +209,15 @@ out.cells.inspect_closed_unasked = f.inspect({ id: 'inspect' }, { uuid: 'u1', in
 show(hand);
 out.cells.hand = f.state({}, { uuid: 'u1' });
 show(base);
+/* the empty grid's line, from the grid's own load: none, a search phrase, a row added, the last deleted, a failed call */
+function load(phrase, response) {
+    g.options.requestHandler({ searchPhrase: phrase, current: 1 });
+    g.options.responseHandler(response);
+    const e = elements['hp-policies-empty'];
+    return e.shown ? e.txt : false;
+}
+out.empty = [load('', { rows: [], total: 0 }), load('guest', { rows: [], total: 0 }), load('', { rows: [{ uuid: 'u1' }], total: 1 }),
+    load('', { rows: [], total: 0 }), load('', { status: 'failed' }), load('', undefined)];
 calls.length = 0;
 answers['/api/hotspotpolicy/service/reclaim/u1'] = { status: 'ok', changes: ['pipe 10004: Guests, download IPv4 made again, taken back'],
     cut: { status: 'ok', cut: 2 } };
@@ -380,11 +390,34 @@ with open(SOURCE, encoding='utf-8') as handle:
     shown = json.load(handle)
 check('no string the GUI shows says a limit or a pipe holds', [s for s in shown if re.search(r'\b(?:limits?|pipes?)\b', s, re.I) and
                                                                re.search(r'\b(?:hold|holds|held)\b', s, re.I)], [])
-alone = re.search(r'<span id="hp-alone"[^>]*>\{\{ lang\._\(\'((?:[^\'\\]|\\.)*)\'\) \}\}</span>', MARKUP).group(1)
+alone = re.search(r'<span id="hp-alone"[^>]*><span class="hidden" data-for="help_for_page">\{\{ lang\._\(\'((?:[^\'\\]|\\.)*)\'\) \}\}</span>', MARKUP).group(1)
 check('without os-xgs-npu, and with the tag named: the lines say where the pipes act and that it is not measured yet',
       (alone.endswith('goes through its pipes; not measured with this plugin yet.'),
        'uploads are not measured yet' in out['named']['quiet']['hp-kept'], '19.4 Mbit/s' in out['named']['quiet']['hp-kept']),
       (True, True, True))
+
+# the standard of the family's pages: one line of context on the tab, explanations behind OPNsense's full help,
+# about six columns shown and the rest in the column chooser, an empty grid that says why
+check('the empty grid: a line that says to add a policy, not for a search phrase, gone with a row, back when the last is '
+      'deleted, not for a failed call',
+      out['empty'], ['No policy yet: add one for a captive portal zone with the + button, then Apply.', False, False,
+                     'No policy yet: add one for a captive portal zone with the + button, then Apply.', False, False])
+check("the Policies tab opens with its line and OPNsense's full help switch",
+      (bool(re.search(r'<div id="policies"[^>]*>\s*<div class="hp-bar clearfix">', MARKUP)), 'id="show_all_help_policies"' in MARKUP),
+      (True, True))
+check('every explanation on the page is behind full help: the three of the Policies tab, and the three of os-xgs-npu above the '
+      'tabs, each inside the element its state shows',
+      (len(re.findall(r'<div class="hidden text-muted hp-note" data-for="help_for_policies">', MARKUP)),
+       bool(re.search(r'<span id="hp-alone"[^>]*><span class="hidden" data-for="help_for_page">', MARKUP)),
+       bool(re.search(r'<span id="hp-kept"[^>]*><span id="hp-kept-help" class="hidden" data-for="help_for_page">', MARKUP)),
+       bool(re.search(r'<span id="hp-inspect-kept"[^>]*><span id="hp-inspect-kept-help" class="hidden" '
+                      r'data-for="help_for_page">', MARKUP)),
+       re.findall(r'<div class="text-muted hp-note">', MARKUP)),
+      (3, True, True, True, []))
+columns = re.findall(r'<th data-column-id="(\w+)"([^>]*)>', MARKUP)
+check('the grid shows seven columns; Inspection and Description stay in the column chooser, and the ID hidden as before',
+      ([c for c, attrs in columns if 'data-visible="false"' not in attrs], [c for c, attrs in columns if 'data-visible="false"' in attrs]),
+      (['enabled', 'zone', 'destinations', 'download', 'upload', 'state', 'commands'], ['uuid', 'inspect', 'description']))
 
 print('%d of %d checks failed' % (failures, checks) if failures else '%d checks passed' % checks)
 sys.exit(1 if failures else 0)

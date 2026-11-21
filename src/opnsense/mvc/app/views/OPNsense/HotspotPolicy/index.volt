@@ -31,6 +31,9 @@
     .hp-note { padding: 0 15px 10px; }
     .hp-foot { padding: 0 15px 15px; }
     .hp-quiet > span { display: block; }
+    /* the tab's one line of context; its full help switch at the end of the line */
+    .hp-bar { padding: 10px 15px; }
+    .hp-bar .pull-right > * { margin-inline-start: 6px; }
 </style>
 
 <script>
@@ -177,7 +180,8 @@
 
             $('#hp-off').toggle(!on);
             $('#hp-alone').toggle(on && !xgs.installed);
-            $('#hp-kept').toggle(on && !!xgs.installed && !!xgs.named && c.limits > 0).text(plain(
+            $('#hp-kept').toggle(on && !!xgs.installed && !!xgs.named && c.limits > 0);
+            $('#hp-kept-help').text(plain(
                 "{{ lang._('os-xgs-npu is installed: the connections of a zone with a limit carry the tag %s, which XGS: Settings names in Never offloaded by a rule\'s tag, so they stay with the host, where pf\'s pipes see them. In the lab on an XGS 3300 a download through a 20 Mbit/s limit kept to 19.4 Mbit/s; uploads are not measured yet.') }}"
             ).replace('%s', data.tag));
             $('#hp-untagged').toggle(on && !!xgs.installed && !xgs.named && !!data.tag && c.limits > 0).text(plain(
@@ -193,7 +197,8 @@
             $('#hp-diverting').toggle(c.diverting > 0);
             $('#hp-suricata').toggle(on && c.inspected > 0 && ids.running === false);
             $('#hp-inspect-start').toggle(on && c.inspected > 0 && !!xgs.installed && !xgs.named);
-            $('#hp-inspect-kept').toggle(on && c.inspected > 0 && !!xgs.installed && !!xgs.named).text(plain(
+            $('#hp-inspect-kept').toggle(on && c.inspected > 0 && !!xgs.installed && !!xgs.named);
+            $('#hp-inspect-kept-help').text(plain(
                 "{{ lang._('Inspected zones\' connections carry the tag %s too, which XGS: Settings names, so they stay with the host, where Suricata sees them whole; not measured with this plugin yet.') }}"
             ).replace('%s', data.tag));
         }
@@ -203,6 +208,29 @@
                 draw(data);
                 $('#grid-policies').bootgrid('reload');
             });
+        }
+
+        /* the line beside a grid that says why it is empty, shown only while it is */
+        function empty_line(target, empty, text) {
+            $(target).text(plain(text)).toggle(!!empty);
+        }
+
+        /* the same line decided from the grid's own answer each time it loads - after an add or a delete
+           too - and not shown when a search phrase found nothing, or when the answer is not a list of rows
+           (a call that failed). Policies are listed on or off, so the line does not say off. */
+        function empty_by_grid(target, text) {
+            let phrase = '';
+            return {
+                requestHandler: function (request) {
+                    phrase = request && request.searchPhrase ? String(request.searchPhrase) : '';
+                    return request;
+                },
+                responseHandler: function (response) {
+                    const rows = response && Array.isArray(response.rows) ? response.rows : null;
+                    empty_line(target, !phrase && rows !== null && !rows.length, text);
+                    return response;
+                }
+            };
         }
 
         /* The grid's rows are built by the API controller, which escapes what it returns; what comes from the
@@ -238,7 +266,7 @@
                     sequence: 300
                 }
             },
-            options: {
+            options: Object.assign(empty_by_grid('#hp-policies-empty', "{{ lang._('No policy yet: add one for a captive portal zone with the + button, then Apply.') }}"), {
                 formatters: {
                     destinations: function (column, row) {
                         const p = entries[row.uuid];
@@ -291,7 +319,7 @@
                         return out;
                     }
                 }
-            }
+            })
         });
 
         $('#refreshAct').click(function () {
@@ -353,8 +381,9 @@
 <div class="text-muted clearfix hp-quiet" style="padding: 0 0 10px;">
     <button id="refreshAct" class="btn btn-default btn-xs pull-right" type="button" title="{{ lang._('Refresh') }}"><i class="fa fa-fw fa-refresh"></i></button>
     <span id="hp-off" style="display: none;">{{ lang._('Hotspot Policy is off: no rule and no pipe of it is in force.') }}</span>
-    <span id="hp-alone" style="display: none;">{{ lang._('Without os-xgs-npu pf alone carries the traffic: every connection its zone\'s rules let through goes through its pipes; not measured with this plugin yet.') }}</span>
-    <span id="hp-kept" style="display: none;"></span>
+    {# what os-xgs-npu changes is an explanation: shown with full help, the one that holds here #}
+    <span id="hp-alone" style="display: none;"><span class="hidden" data-for="help_for_page">{{ lang._('Without os-xgs-npu pf alone carries the traffic: every connection its zone\'s rules let through goes through its pipes; not measured with this plugin yet.') }}</span></span>
+    <span id="hp-kept" style="display: none;"><span id="hp-kept-help" class="hidden" data-for="help_for_page"></span></span>
     <span id="hp-untagged" class="text-danger" style="display: none;"></span>
     <span id="hp-notag" class="text-danger" style="display: none;">{{ lang._('No tag is set in Settings: on the coprocessor a limited connection leaves its limit behind.') }}</span>
     <span id="hp-upload" class="text-warning" style="display: none;">{{ lang._('Upload limits are not measured yet through an XGS appliance\'s ports: an upload through such a limit stopped after its first second while the limit acted where the upload comes in; it now acts on the upload\'s way out of this firewall.') }}</span>
@@ -366,7 +395,7 @@
     <span id="hp-diverting" class="text-danger" style="display: none;">{{ lang._('A zone\'s rules still hand its traffic to Suricata, and Intrusion Detection is not on in Divert mode now: the zone\'s clients reach nothing past this firewall over IPv4 until you Apply here. Intrusion Detection\'s own Apply does not load the firewall\'s rules again.') }}</span>
     <span id="hp-suricata" class="text-danger" style="display: none;">{{ lang._('Suricata is not running: what the inspected zones\' clients send past this firewall over IPv4 is dropped until it runs, as an intrusion prevention system that is down drops what is handed to it.') }}</span>
     <span id="hp-inspect-start" class="text-warning" style="display: none;">{{ lang._('os-xgs-npu is installed: Suricata sees only how a connection the coprocessor takes over starts - in the lab on an XGS 3300 its last alert came in a connection\'s first 10 seconds, on less than a tenth of its bytes. To inspect a zone whole, set a tag in Settings and name it in XGS: Settings, Never offloaded by a rule\'s tag; this plugin never changes XGS: Settings.') }}</span>
-    <span id="hp-inspect-kept" style="display: none;"></span>
+    <span id="hp-inspect-kept" style="display: none;"><span id="hp-inspect-kept-help" class="hidden" data-for="help_for_page"></span></span>
 </div>
 
 <ul class="nav nav-tabs" data-tabs="tabs" id="maintabs">
@@ -376,6 +405,21 @@
 
 <div class="tab-content content-box">
     <div id="policies" class="tab-pane active">
+        <div class="hp-bar clearfix">
+            <span class="pull-right">
+                <span><i class="fa fa-info-circle fa-sm fa-fw text-primary"></i> <small>{{ lang._('full help') }}</small> <a href="#"><i class="fa fa-toggle-off fa-fw text-danger" id="show_all_help_policies"></i></a></span>
+            </span>
+            <span class="text-muted">{{ lang._('Where the logged-in clients of each captive portal zone may go past this firewall, and how fast.') }}</span>
+        </div>
+        <div class="hidden text-muted hp-note" data-for="help_for_policies">
+            {{ lang._('A policy decides where its zone\'s logged-in clients may go past this firewall before your own firewall rules do, and blocks the rest past it; what they reach on the firewall itself, and what they send to their own segment\'s multicast and broadcast addresses, stay as your rules make them. pf decides a connection when it opens: Apply cuts each connection a policy\'s rules made that it no longer allows - a destination taken off, a limit set, changed or taken off - and, in a zone whose policy changed, its clients\' connections past this firewall that its rules did not make; with os-xgs-npu, on the coprocessor first.') }}
+        </div>
+        <div class="hidden text-muted hp-note" data-for="help_for_policies">
+            {{ lang._('Each limit is per client: pipes in Firewall: Shaper with this plugin\'s origin, a download and an upload pipe for IPv4 and for IPv6, each client\'s address a queue of its own. Each Apply reloads the filter, and os-xgs-npu then takes every connection out of the coprocessor; each goes back to it as it carries traffic.') }}
+        </div>
+        <div class="hidden text-muted hp-note" data-for="help_for_policies">
+            {{ lang._('Inspection hands a zone\'s IPv4 traffic past this firewall to Suricata through its own rules, in Intrusion Detection\'s Divert (IPS) mode: each zone on its own, and Intrusion Detection\'s settings as you set them. IPv6 is not inspected: pf\'s divert of it is not measured yet, so it passes as without inspection. Intrusion Detection\'s own Apply does not load these rules again: after you turn it on or off or change its mode, Apply here. Suricata\'s alerts and blocks are on its own pages, Services: Intrusion Detection. Turning inspection on or off cuts the zone\'s connections at Apply, so each opens again under the new rules.') }}
+        </div>
         <table id="grid-policies" class="table table-condensed table-hover table-striped" data-editDialog="DialogPolicy">
             <thead>
                 <tr>
@@ -385,8 +429,8 @@
                     <th data-column-id="destinations" data-type="string" data-formatter="destinations">{{ lang._('Allowed destinations') }}</th>
                     <th data-column-id="download" data-type="string" data-formatter="limit">{{ lang._('Download per client') }}</th>
                     <th data-column-id="upload" data-type="string" data-formatter="limit">{{ lang._('Upload per client') }}</th>
-                    <th data-column-id="inspect" data-type="string" data-formatter="inspect">{{ lang._('Inspection') }}</th>
-                    <th data-column-id="description" data-type="string">{{ lang._('Description') }}</th>
+                    <th data-column-id="inspect" data-type="string" data-formatter="inspect" data-visible="false">{{ lang._('Inspection') }}</th>
+                    <th data-column-id="description" data-type="string" data-visible="false">{{ lang._('Description') }}</th>
                     <th data-column-id="state" data-type="string" data-formatter="state" data-sortable="false">{{ lang._('State') }}</th>
                     <th data-column-id="commands" data-width="9em" data-formatter="commands" data-sortable="false">{{ lang._('Commands') }}</th>
                 </tr>
@@ -402,15 +446,7 @@
                 </tr>
             </tfoot>
         </table>
-        <div class="text-muted hp-note">
-            {{ lang._('A policy decides where its zone\'s logged-in clients may go past this firewall before your own firewall rules do, and blocks the rest past it; what they reach on the firewall itself, and what they send to their own segment\'s multicast and broadcast addresses, stay as your rules make them. pf decides a connection when it opens: Apply cuts each connection a policy\'s rules made that it no longer allows - a destination taken off, a limit set, changed or taken off - and, in a zone whose policy changed, its clients\' connections past this firewall that its rules did not make; with os-xgs-npu, on the coprocessor first.') }}
-        </div>
-        <div class="text-muted hp-note">
-            {{ lang._('Each limit is per client: pipes in Firewall: Shaper with this plugin\'s origin, a download and an upload pipe for IPv4 and for IPv6, each client\'s address a queue of its own. Each Apply reloads the filter, and os-xgs-npu then takes every connection out of the coprocessor; each goes back to it as it carries traffic.') }}
-        </div>
-        <div class="text-muted hp-note">
-            {{ lang._('Inspection hands a zone\'s IPv4 traffic past this firewall to Suricata through its own rules, in Intrusion Detection\'s Divert (IPS) mode: each zone on its own, and Intrusion Detection\'s settings as you set them. IPv6 is not inspected: pf\'s divert of it is not measured yet, so it passes as without inspection. Intrusion Detection\'s own Apply does not load these rules again: after you turn it on or off or change its mode, Apply here. Suricata\'s alerts and blocks are on its own pages, Services: Intrusion Detection. Turning inspection on or off cuts the zone\'s connections at Apply, so each opens again under the new rules.') }}
-        </div>
+        <div id="hp-policies-empty" class="text-muted hp-note" style="display: none;"></div>
         <div class="hp-foot">
             <button id="applyPoliciesAct" class="btn btn-primary" type="button"><b>{{ lang._('Apply') }}</b> <i id="hp-policies-progress"></i></button>
             <div id="hp-policies-result" style="display: none; padding-top: 10px;"></div>
