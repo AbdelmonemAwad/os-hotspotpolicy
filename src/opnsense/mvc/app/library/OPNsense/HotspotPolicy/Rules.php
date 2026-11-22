@@ -29,6 +29,8 @@ namespace OPNsense\HotspotPolicy;
  *     pass in quick on IF inet|inet6 from <zone> to ! (self) tagged hsp_N_x keep state
  *         [the zone's pipes] [tag "T"]                           D's traffic past this firewall
  *   block in quick on IF from <zone> to ! (self) tagged hsp_N_past   every other destination past it
+ *   for each family with an upload limit -
+ *     match out inet|inet6 received-on IF tagged "T" dnpipe UP         its upload, on its way out
  *
  * "any" as the destination is one pass per family for hsp_N_past, and no block.
  *
@@ -55,12 +57,19 @@ namespace OPNsense\HotspotPolicy;
  *
  * THE LIMITS (nq5): per client, as two pipes per family in the Traffic Shaper's model - the download's
  * masked by the destination, the upload's by the source, each address a queue of its own; IPv4 and IPv6
- * apart, as 26.7's template writes one mask a pipe (`mask dst-ip /32` or `mask dst-ip6 /128`). A pass
- * carries its family's pipes as the Traffic Shaper's own rule fields do, shaper1 and shaper2, which
- * FilterRule turns into `dnpipe (up, down)`: the first for what the client sends, the rule's direction, the
- * second for the replies (FreeBSD's pf_pdesc_to_dnflow()). A download alone cannot be said that way -
- * FilterRule writes no dnpipe without shaper1 - and is written as pf takes it, `dnpipe (0, down)`: pipe 0
- * is none. A pass with a pipe sets the plugin's tag (nq4a), which the owner names in XGS: Settings, Never
+ * apart, as 26.7's template writes one mask a pipe (`mask dst-ip /32` or `mask dst-ip6 /128`). The
+ * download pipe is on the pass, `dnpipe (0, down)`: pipe 0, none, for what the client sends, the rule's
+ * direction, and the second for the replies (FreeBSD's pf_pdesc_to_dnflow()) - written so, as FilterRule
+ * writes no dnpipe without shaper1. The upload pipe is NOT on the pass: a packet piped inbound comes back
+ * from dummynet past pf's outbound check, so the state of its way out - made by core's "let out anything"
+ * rule on the far interface - never sees the upload's data, and pf drops the far end's acknowledgements of
+ * it as not matching that state ("BAD state", state-mismatch): an upload stopped after its first 130 kB,
+ * on the XGS 136 between two hosts behind it, with no hardware in the path (2026-11-22). So the upload is
+ * piped on its way out, by a match rule per zone interface and family that decides nothing -
+ * `match out inet received-on IF tagged "T" dnpipe up` - whose pipe the state of the way out takes
+ * whichever rule passes it; matched by the interface the packet came in on and the plugin's tag, not by
+ * the client's address, which outbound NAT has changed by then. Without a tag set, the interface alone.
+ * A pass with a pipe sets the plugin's tag (nq4a), which the owner names in XGS: Settings, Never
  * offloaded by a rule's tag, so that os-xgs-npu keeps those connections with the host: phase 0 measured a
  * connection in hardware leaving its pipes behind (3.6 Gbit/s up and 4.0 Gbit/s down through 10 and
  * 20 Mbit/s pipes on an XGS 3300, 2026-11-20). A pipe that is not there or switched off is left out of the
@@ -71,7 +80,7 @@ namespace OPNsense\HotspotPolicy;
  * connection made under one that has changed or gone carries a label no rule has any more: scripts/
  * hotspotpolicy/cut.py cuts those at Apply (nq9) - a destination taken off the list, a limit set, changed
  * from one pipe to another or taken off, another tag. A mark is hsp-N-to-<12 hex>, the other two hsp-N-past
- * and hsp-N-local, the block hsp-N-block.
+ * and hsp-N-local, the block hsp-N-block, an upload's match on the way out hsp-N-up.
  *
  * A zone gets nothing while the plugin is off, its policy is off, the zone is off or not there, or has
  * "Disable firewall rules" set (nq10): then the portal registers none of its own either, and the plugin's
@@ -659,6 +668,7 @@ class Rules
             $any = isset($dests['any']);
             $past = 'hsp_' . $zoneid . '_past';
             foreach ($zone['interfaces'] as $interface) {
+                $families = [];
                 $out['rules'][] = [self::PRIORITY, self::mark($interface, $table, '(self)', true, $past,
                     'hsp-' . $zoneid . '-past', self::DESCRIPTION . $name . ', past this firewall')];
                 // each destination's mark; "any" takes what is past this firewall as it is
@@ -697,14 +707,11 @@ class Rules
                             'statetype' => 'keep',
                             'tagged' => $mark,
                         ];
-                        if ($up !== null) {
-                            $conf['shaper1'] = $up[0];
-                            if ($down !== null) {
-                                $conf['shaper2'] = $down[0];
-                            }
-                        } elseif ($down !== null) {
+                        // the download on the pass; the upload on its way out, below (THE LIMITS)
+                        if ($down !== null) {
                             $conf['dn'] = sprintf('dnpipe (0, %d)', $down[1]);
                         }
+                        $families[$family] = true;
                         $piped = $up !== null || $down !== null;
                         if ($piped && $tag !== '') {
                             // quoted: FilterRule writes it as given, and pfctl lexes a bare word that is one
@@ -712,8 +719,9 @@ class Rules
                             // which would refuse the whole ruleset; quoted, it is a name whatever it says
                             $conf['tag'] = '"' . $tag . '"';
                         }
+                        // an upload pipe adds "out": a connection made while the upload was piped inbound is cut
                         $label = self::label($zoneid, implode('|', ['pass', $entry, $family, $up[1] ?? 0, $down[1] ?? 0,
-                            $piped ? $tag : '']));
+                            $piped ? $tag : '']) . ($up !== null ? '|out' : ''));
                         $conf['label'] = $label;
                         $conf['descr'] = self::DESCRIPTION . $name . ' to ' . $entry .
                             ($family === 'inet' ? ' (IPv4)' : ' (IPv6)') . ($piped ? ', limited per client' : '');
@@ -741,6 +749,32 @@ class Rules
                         'log' => $in['log_block'],
                         '#ref' => self::REF,
                     ]];
+                }
+                // each family's upload pipe, on the way out of what came in on this interface (THE LIMITS)
+                foreach (array_keys($families) as $family) {
+                    $up = $pipes[$family][0];
+                    if ($up === null) {
+                        continue;
+                    }
+                    $conf = [
+                        'type' => 'match',
+                        'interface' => '',
+                        'direction' => 'out',
+                        'quick' => false,
+                        'ipprotocol' => $family,
+                        'received-on' => $interface,
+                        'dn' => sprintf('dnpipe %d', $up[1]),
+                        'disablereplyto' => true,
+                        'label' => 'hsp-' . $zoneid . '-up',
+                        'descr' => self::DESCRIPTION . $name . ', uploads ' . ($family === 'inet' ? '(IPv4)' : '(IPv6)') .
+                            ' limited per client on their way out',
+                        'log' => false,
+                        '#ref' => self::REF,
+                    ];
+                    if ($tag !== '') {
+                        $conf['tagged'] = '"' . $tag . '"';
+                    }
+                    $out['rules'][] = [self::PRIORITY, $conf];
                 }
             }
             $out['labels'][$zoneid] = $state['labels'];

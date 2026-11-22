@@ -16,9 +16,10 @@
  * What is checked: each rule as pf text - the marks match rules, neither quick nor logged nor with a reply-to,
  * each with its tag: what goes past the firewall, each destination, the zone's own segment one line an entry
  * with its device's broadcast as pf's (device:broadcast); each pass quick past the firewall for its mark with
- * its family, keep state, the pipes as dnpipe (up, down), dnpipe up, or dnpipe (0, down), and the plugin's
- * tag quoted, a pfctl keyword among the names it can be; the block quick for what is still marked past the
- * firewall; the labels; an alias written as its macro and an interface's network as pf's dynamic network;
+ * its family, keep state, the download pipe as dnpipe (0, down), and the plugin's tag quoted, a pfctl keyword
+ * among the names it can be; the block quick for what is still marked past the firewall; the upload pipe on
+ * the way out, a floating match rule per family received-on the zone's interface for the plugin's tag,
+ * dnpipe up; the labels; an alias written as its macro and an interface's network as pf's dynamic network;
  * and no rule commented out.
  *
  *   OPNSENSE_TREE=/usr/local php tools/test-render.php
@@ -153,7 +154,7 @@ namespace {
     $tag = $built['rules'][1][1]['tag'];
     $label = $built['rules'][5][1]['label'];
     $zone = 'on igb2 from {<__captiveportal_zone_0>} ';
-    check(count($text) === 16, 'a list of three: sixteen rules written, the zone\'s segment one an entry - got ' . count($text));
+    check(count($text) === 18, 'a list of three: eighteen rules written, the zone\'s segment one an entry - got ' . count($text));
     check(strpos(implode("\n", $text), '#debug') === false && !preg_grep('/^#/', $text),
         'no rule commented out, no conversion failure noted');
     check(strpos($text[0], 'match in ' . $zone . 'to {!(self)} tag hsp_0_past label "hsp-0-past"') === 0,
@@ -170,11 +171,16 @@ namespace {
         'the zone\'s own segment marked last, a line an entry, its device\'s broadcast as pf\'s own - ' . json_encode($segment));
     check(!preg_grep('/^match .*\b(quick|log|reply-to)\b/', $text), 'no mark quick, logged or with a reply-to');
     check(strpos($text[10], 'pass in log quick on igb2 inet from {<__captiveportal_zone_0>} to {!(self)} keep state tag "hotspot_limit" ' .
-        'tagged ' . $tag . ' dnpipe (10002, 10000) label "' . $label . '"') === 0,
-        'the pass: quick, its family, past the firewall, keep state, the plugin\'s tag, for the mark\'s tag, the pipes up and down - '
+        'tagged ' . $tag . ' dnpipe (0, 10000) label "' . $label . '"') === 0,
+        'the pass: quick, its family, past the firewall, keep state, the plugin\'s tag, for the mark\'s tag, the download pipe - '
         . $text[10]);
-    check(strpos($text[12], 'pass in log quick on igb2 inet6 ') === 0 && strpos($text[12], 'dnpipe (10003, 10001)') !== false,
-        'the IPv6 pass with the IPv6 pipes - ' . $text[12]);
+    check(strpos($text[12], 'pass in log quick on igb2 inet6 ') === 0 && strpos($text[12], 'dnpipe (0, 10001)') !== false,
+        'the IPv6 pass with the IPv6 download pipe - ' . $text[12]);
+    check(strpos($text[16] ?? '', 'match out inet from {any} to {any} received-on igb2 tagged "hotspot_limit" dnpipe 10002 label "hsp-0-up"') === 0 &&
+        strpos($text[17] ?? '', 'match out inet6 from {any} to {any} received-on igb2 tagged "hotspot_limit" dnpipe 10003 label "hsp-0-up"') === 0,
+        'the uploads on their way out: a match per family, on no interface, from and to any, received-on the zone\'s, for the tag, the upload pipe - '
+        . ($text[16] ?? '') . ' | ' . ($text[17] ?? ''));
+    check(!preg_grep('/^match out .*\b(quick|log|reply-to|from {<)\b/', $text), 'no match on the way out quick, logged, with a reply-to or the zone table as its source (from {any})');
     check(strpos($text[15], 'block in log quick ' . $zone . 'to {!(self)} tagged hsp_0_past label "hsp-0-block"') === 0,
         'the block: quick, what is still marked past the firewall - ' . $text[15]);
 
@@ -184,9 +190,15 @@ namespace {
         'any with a download limit alone: the marks, then a pass per family for what is past the firewall, dnpipe (0, down) - ' .
         ($down[7] ?? ''));
     $up = render($config('any', '', '5'));
-    check(strpos($up[7] ?? '', 'dnpipe 10002 label') !== false, 'an upload limit alone: dnpipe up - ' . ($up[7] ?? ''));
+    check(strpos($up[7] ?? '', 'dnpipe') === false && strpos($up[7] ?? '', ' tag "hotspot_limit" ') !== false &&
+        strpos($up[9] ?? '', 'match out inet from {any} to {any} received-on igb2 tagged "hotspot_limit" dnpipe 10002 ') === 0,
+        'an upload limit alone: the tag and no pipe on the pass, dnpipe up on the way out - ' . ($up[7] ?? '') . ' | ' . ($up[9] ?? ''));
+    $untagged = render($config('any', '', '5', ''));
+    check(strpos($untagged[9] ?? '', 'match out inet from {any} to {any} received-on igb2 dnpipe 10002 ') === 0,
+        'no tag set: the upload on its way out by the interface it came in on alone - ' . ($untagged[9] ?? ''));
     $keyword = render($config('any', '20', '5', 'limit'));
-    check(strpos($keyword[7] ?? '', ' keep state tag "limit" tagged hsp_0_past dnpipe (10002, 10000) ') !== false,
+    check(strpos($keyword[7] ?? '', ' keep state tag "limit" tagged hsp_0_past dnpipe (0, 10000) ') !== false &&
+        strpos($keyword[9] ?? '', ' tagged "limit" dnpipe 10002 ') !== false,
         'a tag that is one of pfctl\'s keywords written quoted, so pfctl reads a name - ' . ($keyword[7] ?? ''));
     $free = render($config('any', '', ''));
     check(strpos($free[7] ?? '', 'dnpipe') === false && strpos($free[7] ?? '', ' tag ') === false,

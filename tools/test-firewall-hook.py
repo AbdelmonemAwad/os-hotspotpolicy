@@ -212,6 +212,25 @@ def verdict(rules, interface, src, dst):
     return 'through', last
 
 
+def way_out(rules, received, family, tag):
+    """The pipe the state of a packet's way out takes: what the last outbound match rule that takes it sets -
+    a match rule decides nothing and its pipe goes to the state whichever rule passes it. Outbound rules see the
+    packet after outbound NAT, so they take it by the interface it came in on and the tag it carries, never by
+    its source address."""
+    pipe = None
+    for rule in rules:
+        if rule.get('direction') != 'out':
+            continue
+        if rule.get('type') != 'match' or rule.get('quick') or rule.get('from') or rule.get('interface'):
+            return 'not a floating match rule that decides nothing: %s' % rule.get('label')
+        if rule.get('ipprotocol') not in (None, family) or rule.get('received-on') != received:
+            continue
+        if rule.get('tagged') is not None and rule['tagged'] != tag:
+            continue
+        pipe = rule.get('dn')
+    return pipe
+
+
 built = [c[1][1] for c in hook()['calls']]
 CLIENT, CLIENT6, OTHER = '192.0.2.150', '2001:db8:1::150', '192.0.2.160'
 cases = [
@@ -230,13 +249,18 @@ for name, interface, src, dst, want in cases:
     check('a logged-in client, %s: %s' % (name, want), got, want)
     if want == 'pass':
         family = 'inet6' if ':' in dst else 'inet'
-        check('a logged-in client, %s: through its family\'s pipes, with the tag' % name,
-              (rule.get('shaper1'), rule.get('shaper2'), rule.get('tag'), rule.get('ipprotocol')),
-              ((UP6, DOWN6) if family == 'inet6' else (UP4, DOWN4)) + ('"hotspot_limit"', family))
+        check('a logged-in client, %s: the download through its family\'s pipe on the pass, with the tag' % name,
+              (rule.get('shaper1'), rule.get('shaper2'), rule.get('dn'), rule.get('tag'), rule.get('ipprotocol')),
+              (None, None, 'dnpipe (0, %d)' % (10001 if family == 'inet6' else 10000), '"hotspot_limit"', family))
+        check('a logged-in client, %s: the upload through its family\'s pipe on the way out' % name,
+              way_out(built, interface, family, rule.get('tag')), 'dnpipe %d' % (10003 if family == 'inet6' else 10002))
 for name, interface, src, dst in (('a host not logged in, to an allowed network', 'opt1', OTHER, '198.51.100.7'),
                                   ('a host not logged in, to anywhere else', 'opt1', OTHER, '198.51.100.150'),
                                   ('a client\'s address on another interface', 'lan', CLIENT, '198.51.100.150')):
     check('%s: not touched by the plugin\'s rules' % name, verdict(built, interface, src, dst), ('through', None))
+check('the way out: what carries no tag of the plugin\'s, or came in on another interface, through no pipe',
+      [way_out(built, 'opt1', 'inet', None), way_out(built, 'lan', 'inet', '"hotspot_limit"'),
+       way_out(built, 'opt1', 'inet6', '"other"')], [None, None, None])
 
 anyrules = [c[1][1] for c in hook(conf=config(destinations='any'))['calls']]
 check('any: a logged-in client reaches past the firewall, IPv4 and IPv6', [verdict(anyrules, 'opt1', s, d)[0] for s, d in

@@ -344,16 +344,28 @@ $noif = config();
 unset($noif['interfaces']['opt2']['if']);
 same(rules_of(Rules::build(Rules::read($noif)), null, 'opt2')[4][1]['to'], implode(',', Rules::LOCAL),
     'an interface whose device config.xml does not name: its segment without the device\'s broadcast');
-same(array_unique(array_map(function ($r) { return $r[1]['from']; }, $built['rules'])), ['<__captiveportal_zone_0>'],
-    'the rules: from the portal\'s table of the zone\'s logged-in clients');
+same(array_values(array_unique(array_map(function ($r) { return $r[1]['from'] ?? 'none'; }, array_filter($built['rules'],
+    function ($r) { return $r[1]['direction'] === 'in'; })))), ['<__captiveportal_zone_0>'],
+    'the rules: from the portal\'s table of the zone\'s logged-in clients, every one inbound');
+$outs = array_values(array_filter($built['rules'], function ($r) { return $r[1]['direction'] === 'out'; }));
+same(array_map(function ($r) { return [$r[1]['type'], $r[1]['interface'], $r[1]['quick'], $r[1]['received-on'],
+    $r[1]['ipprotocol'], $r[1]['dn'], $r[1]['tagged'], $r[1]['log'], $r[1]['disablereplyto'], $r[1]['label'],
+    isset($r[1]['from'])]; }, $outs), [
+    ['match', '', false, 'opt1', 'inet', 'dnpipe 10002', '"hotspot_limit"', false, true, 'hsp-0-up', false],
+    ['match', '', false, 'opt1', 'inet6', 'dnpipe 10003', '"hotspot_limit"', false, true, 'hsp-0-up', false],
+    ['match', '', false, 'opt2', 'inet', 'dnpipe 10002', '"hotspot_limit"', false, true, 'hsp-0-up', false],
+    ['match', '', false, 'opt2', 'inet6', 'dnpipe 10003', '"hotspot_limit"', false, true, 'hsp-0-up', false],
+], 'the upload pipes on the way out: a match rule per zone interface and family that decides nothing, floating, '
+    . 'taking what came in on that interface and carries the plugin\'s tag - never the client\'s address, which outbound '
+    . 'NAT has changed by then');
 same(array_values(array_filter(array_map(function ($r) { return $r[1]['type'] === 'pass' && (empty($r[1]['to_not']) ||
     $r[1]['to'] !== '(self)') ? $r[1]['label'] : null; }, $built['rules']))), [],
     'the rules: no pass names a destination - each goes past the firewall, so the firewall itself is never opened by one');
 $pass = $opt1[5][1];
-same([$pass['shaper1'], $pass['shaper2'], $pass['tag'], $pass['statetype'], $pass['direction'], isset($pass['dn'])],
-    [U4, D4, '"hotspot_limit"', 'keep', 'in', false], 'a pass with both limits: the upload pipe as shaper1, the download one '
-    . 'as shaper2, the plugin\'s tag quoted, keep state, inbound');
-same([$opt1[7][1]['shaper1'], $opt1[7][1]['shaper2']], [U6, D6], 'an IPv6 pass: the IPv6 pipes');
+same([isset($pass['shaper1']), isset($pass['shaper2']), $pass['dn'], $pass['tag'], $pass['statetype'], $pass['direction']],
+    [false, false, 'dnpipe (0, 10000)', '"hotspot_limit"', 'keep', 'in'], 'a pass with both limits: the download pipe on it '
+    . 'as dnpipe (0, down) - the upload is piped on its way out, never inbound -, the plugin\'s tag quoted, keep state, inbound');
+same([isset($opt1[7][1]['shaper1']), $opt1[7][1]['dn']], [false, 'dnpipe (0, 10001)'], 'an IPv6 pass: the IPv6 download pipe');
 same([$opt1[0][1]['log'], $opt1[5][1]['log'], $opt1[10][1]['log']], [false, true, true],
     'the passes and the block logged as the portal\'s rules are; a mark never');
 $labels = $built['labels'][0];
@@ -374,21 +386,33 @@ same([isset($p['shaper1']), isset($p['shaper2']), $p['dn'], $p['tag']], [false, 
 same(count(array_intersect($down['labels'][0], $built['labels'][0])), 0, 'the labels change when a pass\'s pipes change');
 $up = Rules::build(Rules::read(config(['OPNsense' => ['HotspotPolicy' => ['policies' => ['policy' => ['download' => '']]]]])));
 $p = rules_of($up, 'pass', 'opt1')[0][1];
-same([$p['shaper1'], isset($p['shaper2']), isset($p['dn'])], [U4, false, false], 'an upload limit alone: shaper1 alone');
+$upout = function ($b) { return array_values(array_map(function ($r) { return $r[1]['ipprotocol'] . ' ' . $r[1]['dn']; },
+    array_filter($b['rules'], function ($r) { return $r[1]['direction'] === 'out' && $r[1]['received-on'] === 'opt1'; }))); };
+same([isset($p['shaper1']), isset($p['shaper2']), isset($p['dn']), $p['tag'], $upout($up)], [false, false, false, '"hotspot_limit"',
+    ['inet dnpipe 10002', 'inet6 dnpipe 10003']], 'an upload limit alone: no pipe on the pass, the tag on it, the upload pipe on the way out');
+same($upout($down), [], 'a download limit alone: nothing on the way out');
 $free = Rules::build(Rules::read(config(['OPNsense' => ['HotspotPolicy' => ['policies' => ['policy' => ['download' => '',
     'upload' => '']]]]])));
 $p = rules_of($free, 'pass', 'opt1')[0][1];
-same([isset($p['shaper1']), isset($p['dn']), isset($p['tag']), $p['tagged'] !== ''], [false, false, false, true],
-    'no limit: no pipe and no tag - nothing to keep with the host');
+same([isset($p['shaper1']), isset($p['dn']), isset($p['tag']), $p['tagged'] !== '', $upout($free)], [false, false, false, true, []],
+    'no limit: no pipe and no tag - nothing to keep with the host -, nothing on the way out');
 $off = config();
 $off['OPNsense']['TrafficShaper']['pipes']['pipe'][0]['enabled'] = '0';
-$p = rules_of(Rules::build(Rules::read($off)), 'pass', 'opt1')[0][1];
-same([$p['shaper1'], isset($p['shaper2']), isset($p['dn'])], [U4, false, false], 'a pipe switched off is left out of the rule, never named');
-$p = rules_of(Rules::build(Rules::read($gone)), 'pass', 'opt1')[0][1];
-same([$p['shaper1'], isset($p['shaper2'])], [U4, false], 'a pipe gone is left out of the rule');
+$b = Rules::build(Rules::read($off));
+$p = rules_of($b, 'pass', 'opt1')[0][1];
+same([isset($p['shaper1']), isset($p['dn']), $upout($b)[0]], [false, false, 'inet dnpipe 10002'],
+    'a pipe switched off is left out of the rule, never named - the other one kept');
+$b = Rules::build(Rules::read($gone));
+$p = rules_of($b, 'pass', 'opt1')[0][1];
+same([isset($p['shaper1']), isset($p['dn']), $upout($b)[0]], [false, false, 'inet dnpipe 10002'], 'a pipe gone is left out of the rule');
+$b = Rules::build(Rules::read(config(['OPNsense' => ['TrafficShaper' => ['pipes' => ['pipe' => [2 => ['enabled' => '0']]]]]])));
+same($upout($b), ['inet6 dnpipe 10003'], 'an upload pipe switched off: no match on the way out for its family, never named');
 $untagged = Rules::build(Rules::read(config(['OPNsense' => ['HotspotPolicy' => ['general' => ['tag' => '']]]])));
 same([isset(rules_of($untagged, 'pass', 'opt1')[0][1]['tag']), count(array_intersect($untagged['labels'][0], $built['labels'][0]))],
     [false, 0], 'no tag set: the passes carry none, and their labels change with it');
+same(array_values(array_map(function ($r) { return array_key_exists('tagged', $r[1]); }, array_filter($untagged['rules'],
+    function ($r) { return $r[1]['direction'] === 'out'; }))), [false, false, false, false],
+    'no tag set: the uploads on their way out taken by the interface they came in on alone');
 $badtag = Rules::build(Rules::read(config(['OPNsense' => ['HotspotPolicy' => ['general' => ['tag' => '1abc']]]])));
 same(isset(rules_of($badtag, 'pass', 'opt1')[0][1]['tag']), false, 'a tag the model refuses (a digit first) is never written');
 $words = ['limit', 'queue', 'state', 'label', 'max', 'prio', 'tag', 'any'];
@@ -407,13 +431,15 @@ same(array_map(function ($r) { return [$r[1]['type'], $r[1]['interface'], $r[1][
     $r[1]['tag'] ?? '', $r[1]['tagged'] ?? '']; }, $any['rules']), [
     ['match', 'opt1', '', true, 'hsp_0_past', ''], ['match', 'opt1', '', false, 'hsp_0_local', ''],
     ['pass', 'opt1', 'inet', true, '"hotspot_limit"', 'hsp_0_past'], ['pass', 'opt1', 'inet6', true, '"hotspot_limit"', 'hsp_0_past'],
+    ['match', '', 'inet', false, '', '"hotspot_limit"'], ['match', '', 'inet6', false, '', '"hotspot_limit"'],
     ['match', 'opt2', '', true, 'hsp_0_past', ''], ['match', 'opt2', '', false, 'hsp_0_local', ''],
-    ['pass', 'opt2', 'inet', true, '"hotspot_limit"', 'hsp_0_past'], ['pass', 'opt2', 'inet6', true, '"hotspot_limit"', 'hsp_0_past']],
+    ['pass', 'opt2', 'inet', true, '"hotspot_limit"', 'hsp_0_past'], ['pass', 'opt2', 'inet6', true, '"hotspot_limit"', 'hsp_0_past'],
+    ['match', '', 'inet', false, '', '"hotspot_limit"'], ['match', '', 'inet6', false, '', '"hotspot_limit"']],
     'any: what is past the firewall marked, the zone\'s own segment marked again, then a pass per family for what is '
-    . 'still marked past it, with its pipes - no block');
+    . 'still marked past it, with its pipes - no block -, and the uploads on their way out');
 $wide = Rules::build(Rules::read(config(['OPNsense' => ['HotspotPolicy' => ['policies' => ['policy' => [
     'destinations' => 'any,lan']]]]])));
-same(count($wide['rules']), 8, 'any beside another destination (refused at a save): read as any');
+same(count($wide['rules']), 12, 'any beside another destination (refused at a save): read as any');
 
 foreach ([
     ['zone_missing', ['OPNsense' => ['HotspotPolicy' => ['policies' => ['policy' => ['zone' => '33333333-3333-4333-8333-333333333333']]]]]],
@@ -443,7 +469,7 @@ $lobby['OPNsense']['HotspotPolicy']['policies']['policy'] = [$lobby['OPNsense'][
         'upload' => '', 'description' => '', 'pipes' => '']];
 $b = Rules::build(Rules::read($lobby));
 same([array_keys($b['labels']), array_map(function ($r) { return [$r[1]['type'], $r[1]['ipprotocol'] ?? '', $r[1]['from']]; },
-    rules_of(['rules' => array_slice($b['rules'], 22)]))], [[0, 3], [['match', '', '<__captiveportal_zone_3>'],
+    rules_of(['rules' => array_slice($b['rules'], 26)]))], [[0, 3], [['match', '', '<__captiveportal_zone_3>'],
     ['match', '', '<__captiveportal_zone_3>'], ['match', '', '<__captiveportal_zone_3>'], ['pass', 'inet6', '<__captiveportal_zone_3>'],
     ['block', '', '<__captiveportal_zone_3>']]],
     'a second zone: its own table, an IPv6 network\'s pass IPv6 alone');

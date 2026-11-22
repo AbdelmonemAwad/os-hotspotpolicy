@@ -309,7 +309,7 @@
     <span id="hp-kept" style="display: none;"></span>
     <span id="hp-untagged" class="text-danger" style="display: none;"></span>
     <span id="hp-notag" class="text-danger" style="display: none;">{{ lang._('No tag is set in Settings: on the coprocessor a limited connection leaves its limit behind.') }}</span>
-    <span id="hp-upload" class="text-warning" style="display: none;">{{ lang._('Upload limits are not measured yet: in the lab on an XGS 3300 an upload through such a limit stopped after its first second, while a download kept to its own; the cause is not found yet.') }}</span>
+    <span id="hp-upload" class="text-warning" style="display: none;">{{ lang._('Upload limits are not measured yet through an XGS appliance\'s ports: an upload through such a limit stopped after its first second while the limit acted where the upload comes in; it now acts on the upload\'s way out of this firewall.') }}</span>
     <span id="hp-pending" class="text-warning" style="display: none;">{{ lang._('Changes are saved that are not applied yet: Apply puts them in force.') }}</span>
     <span id="hp-byhand" class="text-warning" style="display: none;">{{ lang._('Pipes changed by hand in Firewall: Shaper are kept as they are and named in their policy\'s row, until its command takes them back.') }}</span>
     <span id="hp-orphans" class="text-warning" style="display: none;">{{ lang._('Pipes of this plugin\'s that no policy needs any more are in Firewall: Shaper: Apply takes them out.') }}</span>

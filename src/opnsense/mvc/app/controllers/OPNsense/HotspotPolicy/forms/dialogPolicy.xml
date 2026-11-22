@@ -32,7 +32,7 @@
         <id>policy.upload</id>
         <label>Upload per client (Mbit/s)</label>
         <type>text</type>
-        <help>How much each logged-in client may upload at most, as Download. Upload limits are not measured yet: in the lab on an XGS 3300 an upload through such a limit stopped after its first second, while a download kept to its own; the cause is not found yet.</help>
+        <help>How much each logged-in client may upload at most, as Download. Upload limits are not measured yet through an XGS appliance's ports: an upload through such a limit stopped after its first second while the limit acted where the upload comes in; it now acts on the upload's way out of this firewall.</help>
     </field>
     <field>
         <id>policy.description</id>
