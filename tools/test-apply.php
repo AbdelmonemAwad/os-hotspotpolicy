@@ -257,7 +257,7 @@ const P = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 function base()
 {
     return [
-        'interfaces' => ['lan' => [], 'opt1' => []],
+        'interfaces' => ['lan' => [], 'opt1' => ['if' => 'igb2']],
         'OPNsense' => [
             'HotspotPolicy' => ['general' => ['enabled' => '1', 'tag' => 'hotspot_limit'], 'policies' => ['policy' => [
                 '@attributes' => ['uuid' => P], 'enabled' => '1', 'zone' => Z, 'destinations' => 'any', 'download' => '20',
@@ -343,6 +343,8 @@ check(array_values(array_filter($first['log'], function ($l) {
 $apply = json_decode(file_get_contents($tmp . '/state/apply.json'), true);
 check(count($apply['expected']['0'] ?? []) === 2 && $apply['before'] === [] && $apply['mode'] === 'apply' &&
     $apply['status'] === 'ok', 'apply.json: the zone\'s two passes (any, IPv4 and IPv6), and nothing of the plugin\'s in pf before');
+check(($apply['devices'] ?? null) === ['0' => ['igb2']], 'apply.json: each zone\'s devices, for the cut - ' .
+    json_encode($apply['devices'] ?? null));
 check(count($first['answer']['changes']) === 4 && strpos($first['answer']['changes'][0], 'pipe 10000: Guests, download IPv4 made') === 0,
     'what Apply did, a line a pipe - ' . json_encode($first['answer']['changes']));
 

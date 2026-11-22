@@ -99,7 +99,9 @@ decides a connection when it opens, so each pass carries a label made from its z
 pipes and tag, and Apply cuts every connection one of the plugin's passes made whose label no rule has
 now (a destination taken off, a limit set, changed or taken off, another tag, a policy or the plugin off)
 and, in a zone whose rules changed, every connection of its clients past this firewall that its rules did
-not make (one opened under the owner's rules before the zone had a policy). Never one to the firewall
+not make (one opened under the owner's rules before the zone had a policy) - made on the zone's own
+interfaces: an address of the zone's table that comes in on another interface, an allowed address or a
+session the portal kept from elsewhere, is not the zone's client there. Never one to the firewall
 itself, to a broadcast, multicast or link-local address. A connection is cut on every interface it crosses:
 the state the plugin's pass made and its way out, by label with pfctl's `-M`, then pf's states read again
 and whatever is left of a connection being cut killed by its id. A connection left its way out would come
@@ -209,7 +211,7 @@ node 24:
   where it belongs, `dnpipe (0, 10000)`, `match out inet from {any} to {any} received-on igb2 tagged
   "hotspot_limit" dnpipe 10002`, `tag "limit"`, an alias as its macro, an interface's network as pf's
   dynamic one;
-- **Apply and the page's status** - `tools/test-apply.php`, 34 checks: `apply.php` and `status.php` with
+- **Apply and the page's status** - `tools/test-apply.php`, 35 checks: `apply.php` and `status.php` with
   stand-ins of OPNsense's models, configd, pfctl and dnctl - four pipes made and recorded, saved once, the
   shaper reloaded, Apply again changing nothing, a limit changed in place, a pipe by hand kept and taken
   back, kept while its policy is off, a limit cleared out of the model with its numbers left for after the
@@ -217,11 +219,12 @@ node 24:
   nothing, a save that fails and a configuration that cannot be read answered, the removal's steps; the
   status of each policy, applied or not, its clients, its pipes by hand, the tag against XGS: Settings', a
   configuration that cannot be read;
-- **the cut** - `tools/test-cut.py`, 37 checks: pf's states as OPNsense 26.7 prints them
+- **the cut** - `tools/test-cut.py`, 39 checks: pf's states as OPNsense 26.7 prints them
   (`tools/fixtures/states-26.7.txt`, every address a documentation one) held by a stand-in pfctl that kills
   them as pf does, `-M` among it; the firewall's addresses and broadcast ones from ifconfig; each kind of
-  connection cut or kept, a changed zone's and a closed one's, and after the cut no state of a cut
-  connection left on any interface - a UDP one's way out, a way back made from the far end's side; in
+  connection cut or kept, a changed zone's and a closed one's, one of its table's addresses on another
+  interface kept, and after the cut no state of a cut connection left on any interface - a UDP one's way
+  out, a way back made from the far end's side; in
   hardware first and handed back through a stand-in of os-xgs-npu's `hwdrop.py`, a hardware step past its
   deadline, without it; the wait for pf, and a cut whose rules never come; dummynet's leftovers deleted
   after the kills unless a rule names them; the removal's `--all`, nothing to go by;

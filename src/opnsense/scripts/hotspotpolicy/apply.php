@@ -231,10 +231,24 @@ if ($piped) {
 }
 
 /* what the rules will be after the filter reload, by zone, beside what pf holds now - for cut.py */
-$after = Rules::build(Rules::read(Config::getInstance()->toArray()));
+$read = Rules::read(Config::getInstance()->toArray());
+$after = Rules::build($read);
 $expected = [];
 foreach ($after['labels'] as $zoneid => $labels) {
     $expected[(string)$zoneid] = $labels;
+}
+/* each zone's devices, for cut.py: a zone's client is one on the zone's own interfaces */
+$devices = [];
+foreach ($read['zones'] as $zone) {
+    if ($zone['zoneid'] !== null) {
+        $found = [];
+        foreach ($zone['interfaces'] as $interface) {
+            if (isset($read['devices'][$interface]) && !in_array($read['devices'][$interface], $found, true)) {
+                $found[] = $read['devices'][$interface];
+            }
+        }
+        $devices[(string)$zone['zoneid']] = $found;
+    }
 }
 foreach ($after['policies'] as $uuid => $policy) {
     $name = $names[$uuid] ?? $uuid;
@@ -261,7 +275,8 @@ foreach ($after['policies'] as $uuid => $policy) {
     }
 }
 $record = ['at' => time(), 'mode' => $mode === '' ? 'apply' : ltrim($mode, '-'), 'status' => $errors ? 'failed' : 'ok',
-    'expected' => (object)$expected, 'before' => (object)loaded($pfctl), 'tidy' => $tidy];
+    'expected' => (object)$expected, 'devices' => (object)$devices, 'before' => (object)loaded($pfctl),
+    'tidy' => $tidy];
 if (!is_dir($state)) {
     @mkdir($state, 0750, true);
 }

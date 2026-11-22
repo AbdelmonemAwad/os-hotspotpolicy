@@ -16,7 +16,9 @@ state keeps its rule's label ("rlabel" in `pfctl -vvs state`, OPNsense 26.7), so
     turned off;
   - and, for a zone whose rules changed since the last cut, every connection of its logged-in clients past
     this firewall that its rules now did not make - one opened under the owner's rules before the zone had
-    a policy, or while the plugin was off. Never one to the firewall itself, nor to a multicast, broadcast or
+    a policy, or while the plugin was off - on the zone's own interfaces (apply.json's "devices", read
+    against each state's "origif"): an address of the zone's table that comes in on another interface is
+    not the zone's client there. Never one to the firewall itself, nor to a multicast, broadcast or
     link-local address: those are not past it.
 
 A routed connection has a state on each interface it crosses: the one the plugin's pass made, inbound on
@@ -85,6 +87,7 @@ LOADED = re.compile(r'label "(hsp-([0-9]{1,2})-[0-9a-f]{12})"')
 RLABEL = re.compile(r', rlabel ([^,\s]+)')
 DNPIPE = re.compile(r'\bdn(?:pipe|queue)(?:\((\d+), (\d+)\)| (\d+))')     # as pfctl -sr prints them
 STATE_ID = re.compile(r'^\s+id: ([0-9a-fA-F]+) creatorid: ([0-9a-fA-F]+)')
+ORIGIF = re.compile(r'^\s+origif: (\S+)')
 ENDPOINT_V6 = re.compile(r'^([0-9a-fA-F:.]+)\[(\d+)\]$')
 _left = []                  # hardware steps left at their deadline, while they still run
 
@@ -233,10 +236,11 @@ def side(token):
 
 
 def states(text):
-    """{connection key: {'proto', 'initiator', 'responder', 'ends', 'ids', 'labels', 'pair'}}: a routed
-    connection has a state on each interface it crosses, grouped by its protocol and stack-side ends, the
-    same on all. 'pair' is the protocol and the two stack-side ends whichever made the state, so a state made
-    from the far end's side - a way back made by an outbound pass - is still told as the same connection's."""
+    """{connection key: {'proto', 'initiator', 'responder', 'ends', 'ids', 'labels', 'pair', 'origifs'}}: a
+    routed connection has a state on each interface it crosses, grouped by its protocol and stack-side ends,
+    the same on all. 'pair' is the protocol and the two stack-side ends whichever made the state, so a state
+    made from the far end's side - a way back made by an outbound pass - is still told as the same
+    connection's. 'origifs' are the interfaces its states were made on (pfctl's "origif:")."""
     found = {}
     cur = None
     for line in (text or '').splitlines():
@@ -250,7 +254,7 @@ def states(text):
             proto, ini, res, ends = head
             key = '%s %s %s' % (proto, ini, res)
             cur = found.setdefault(key, {'proto': proto, 'initiator': address(ini), 'responder': address(res),
-                                         'ends': set(), 'ids': [], 'labels': set(),
+                                         'ends': set(), 'ids': [], 'labels': set(), 'origifs': set(),
                                          'pair': (proto.lower(), frozenset((side(ini), side(res))))})
             cur['ends'] |= ends
             continue
@@ -263,6 +267,10 @@ def states(text):
         ident = STATE_ID.match(line)
         if ident:
             cur['ids'].append('%s/%s' % (ident.group(1).lower(), ident.group(2).lower()))
+            continue
+        origif = ORIGIF.match(line)
+        if origif:
+            cur['origifs'].add(origif.group(1))
     return found
 
 
@@ -488,13 +496,19 @@ def cut(everything=False, now=time.time):
         say('the firewall\'s own addresses could not be read: only the plugin\'s own connections were cut')
         changed = []
     wide = 0
+    devices = plan.get('devices') if isinstance(plan.get('devices'), dict) else {}
     for zone in changed:
         clients = zone_clients(zone)
         if clients is None:
             say('the table of zone %s could not be read: its clients\' other connections were not cut' % zone)
             continue
+        # a zone's client is one on the zone's own interfaces: an address of its table seen on another
+        # interface (an allowed address, a session the portal kept from elsewhere) is not its client there
+        own_devices = {d for d in devices.get(zone) or [] if isinstance(d, str)}
         for key, conn in connections.items():
             if key in cutting or conn['initiator'] not in clients or conn['labels'] & expected[zone]:
+                continue
+            if own_devices and conn['origifs'] and not conn['origifs'] & own_devices:
                 continue
             if past_this_firewall(conn['responder'], own):
                 cutting[key] = conn

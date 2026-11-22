@@ -199,10 +199,13 @@ def setup(tmp, hwdrop=True, states=None):
     os.makedirs(os.path.join(tmp, 'state'), exist_ok=True)
 
 
-def plan(tmp, expected=None, before=None, applied=None, tidy=None):
+def plan(tmp, expected=None, before=None, applied=None, tidy=None, devices=None):
     with open(os.path.join(tmp, 'state', 'apply.json'), 'w') as f:
-        json.dump({'at': 1763640000, 'expected': {'0': CURRENT} if expected is None else expected,
-                   'before': {'0': [OLD, CURRENT[0]]} if before is None else before, 'tidy': tidy or []}, f)
+        record = {'at': 1763640000, 'expected': {'0': CURRENT} if expected is None else expected,
+                  'before': {'0': [OLD, CURRENT[0]]} if before is None else before, 'tidy': tidy or []}
+        if devices is not None:
+            record['devices'] = devices
+        json.dump(record, f)
     state = os.path.join(tmp, 'state', 'state.json')
     if applied is None:
         if os.path.exists(state):
@@ -342,6 +345,17 @@ try:
     plan(tmp, applied=None)
     code, answer, calls, hw = run(tmp)
     check('no last cut known (a first Apply, or a reboot): every zone taken as changed', (answer['cut'], answer['zone_wide']), (4, 1))
+
+    setup(tmp)
+    plan(tmp, applied={'0': [OLD, OLD6]}, devices={'0': ['igb2']})
+    code, answer, calls, hw = run(tmp)
+    check('the zone\'s devices known: its client\'s connection made on the zone\'s interface cut as before',
+          (answer['cut'], answer['zone_wide'], left(tmp)), (4, 1, KEPT))
+    setup(tmp)
+    plan(tmp, applied={'0': [OLD, OLD6]}, devices={'0': ['igb3']})
+    code, answer, calls, hw = run(tmp)
+    check('an address of the zone\'s table whose connection was made on another interface: not the zone\'s client '
+          'there, kept', (answer['cut'], answer['zone_wide'], '05' in left(tmp)), (3, 0, True))
 
     setup(tmp)
     plan(tmp, applied={'0': [OLD]})
