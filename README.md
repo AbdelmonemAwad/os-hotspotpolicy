@@ -20,7 +20,8 @@ One policy for each captive portal zone, set on one page: the destinations its l
 > **Written, not released (2026-11-20).** The first part is here: each zone's allowed destinations and
 > its limits per client. Inspection is a later part. Off by default. It has not run on an appliance
 > yet: what was run is under [What is tested](#what-is-tested), and **upload limits are not measured
-> yet** - in phase 0's lab an upload through such a limit stopped after its first second.
+> yet through an XGS appliance's ports** - an upload through such a limit stopped after its first second
+> until the limit was moved to the upload's way out of this firewall ([below](#not-yet-and-why)).
 
 <p align="center"><b>Contents:</b> <a href="#what-it-does">What it does</a> &middot; <a href="#on-an-xgs-appliance">On an XGS appliance</a> &middot; <a href="#what-it-does-not-do">What it does not do</a> &middot; <a href="#not-yet-and-why">Not yet, and why</a> &middot; <a href="#what-is-tested">What is tested</a> &middot; <a href="#installation">Installation</a> &middot; <a href="#updates">Updates</a> &middot; <a href="#where-it-fits">Where it fits</a> &middot; <a href="#licence">Licence</a></p>
 
@@ -36,8 +37,9 @@ one page, off by default. A policy per zone of Services: Captive Portal:
   firewall is set;
 - **how fast** - a download and an upload limit per client, in Mbit/s with up to three decimals, from
   0.1 to 4000 (dummynet's bandwidth is 32 bits of bit/s); empty is no limit. Each client's address is a
-  queue of its own. Upload limits are not measured yet, and nothing of the plugin's own limits is measured
-  on an appliance yet (below);
+  queue of its own. The download is limited on the pass, the upload on its way out of this firewall.
+  Upload limits are not measured yet through an XGS appliance's ports, and nothing of the plugin's own
+  limits is measured through them yet (below);
 - **the firewall itself and the zone's own segment are never decided by a policy.** What a zone's clients
   reach on the firewall - its web GUI, SSH, DNS, the portal's own pages - and what they send to their own
   segment's multicast, broadcast and link-local addresses (mDNS, SSDP, IGMP, which an mDNS repeater, a UDP
@@ -69,9 +71,15 @@ firewall's own address typed as a destination - an interface's, a virtual IP - i
 Add does: numbered from 10000 by its `newPipeNumber()`, masked per client - the download's by the
 destination, the upload's by the source - one pair for IPv4 and one for IPv6, as OPNsense's template writes
 one mask a pipe (`mask dst-ip /32`, `mask dst-ip6 /128`); their origin `HotspotPolicy` and their description
-naming the zone. A pass carries its family's pipes as OPNsense's own rule fields do (`shaper1`, `shaper2`),
-which OPNsense writes as `dnpipe (up, down)`: the first for what the client sends, the second for the
-replies. A download limit alone is written as pf takes it, `dnpipe (0, down)`, pipe 0 being none. The plugin
+naming the zone. A pass carries its family's download pipe as pf takes it, `dnpipe (0, down)`: pipe 0,
+none, for what the client sends, the second for the replies. The upload pipe is not on the pass: a packet
+piped where it comes in returns from dummynet past pf's check on its way out, so the state of its way out -
+core's "let out anything" rule makes it on the far interface - never sees the upload's data, and pf drops the
+far end's acknowledgements as not matching that state. So each family's upload pipe is a `match` rule on the
+way out that decides nothing, `match out inet received-on igb2 tagged "hotspot_limit" dnpipe 10002`, whose
+pipe the state of the way out takes whichever rule passes it: by the interface the upload came in on and the
+plugin's tag, not by the client's address, which outbound NAT has changed by then; with no tag set, by the
+interface alone. The plugin
 records each pipe with the fingerprint of what it wrote: a pipe changed by hand on Firewall: Shaper is kept
 as it is and named in its policy's row, until the owner takes it back with the row's command, which makes it
 again as the policy says. A pipe that is gone, or switched off, is left out of its rule, never named: OPNsense
@@ -147,11 +155,19 @@ carries traffic.
 
 ## Not yet, and why
 
-- **Upload limits are not measured yet.** In phase 0's lab on the second XGS 3300 the upload through its
-  10 Mbit/s pipe on the host's path stopped after its first second - 0.0 Mbit/s over 30 s, with the tag and
-  with the coprocessor's flow maker off alike - while the download kept to its pipe. The upload is the
-  direction that comes in on the zone's port. The cause is not found yet; the lab's points for this plugin
-  measure it again before an upload limit is said to hold.
+- **Upload limits are not measured yet through an XGS appliance's ports.** In phase 0's lab on the second
+  XGS 3300 the upload through its 10 Mbit/s pipe on the host's path stopped after its first second - 0.0
+  Mbit/s over 30 s, with the tag and with the coprocessor's flow maker off alike - while the download kept
+  to its pipe. The cause was found on the XGS 136 (OPNsense 26.7.9_1, 2026-11-22), between two hosts behind
+  it, with no coprocessor in the path: the upload, piped where it came in, stopped after its first 130 kB,
+  and pf's debug log named the state of its way out, whose window had seen none of the upload's data,
+  refusing the far end's acknowledgements (`BAD state`, the `state-mismatch` counter). With the upload pipe
+  on the way out, as now, the same 10 Mbit/s upload ran at 9.65 Mbit/s for 20 s, and over IPv6 at 9.5; the
+  download at 19.3 of 20 Mbit/s, over IPv6 19.0. With outbound NAT on the far interface the same rule,
+  written by hand, kept the upload at 9.65. A download and an upload of one client at once share its upload
+  pipe - the download's acknowledgements wait in it behind the upload - and ran at about 13 and 8.5
+  Mbit/s. Through an appliance's ports, with os-xgs-npu's tag, the lab measures it again before an upload
+  limit is said to hold there.
 - **Nothing of this plugin has run on an appliance yet**: its own rules, pipes, cut and page - the lab's
   points. Phase 0's figures above are its lab's, with its own rule.
 - **The XGS 136** - phase 0's steps on it (B0-B2) have not run.
@@ -165,7 +181,7 @@ carries traffic.
 On 2026-11-20, from this branch, away from an appliance - the checks, run under Python 3.14, PHP 8.5 and
 node 24:
 
-- **the rules and the pipes** - `tools/test-rules.php`, 87 checks: config.xml read as OPNsense hands it over,
+- **the rules and the pipes** - `tools/test-rules.php`, 91 checks: config.xml read as OPNsense hands it over,
   one row or many or none, the firewall's own addresses among it; a limit's bounds; each kind of destination
   and each refusal - the firewall itself, an interface's address of it, its own address typed, a /0
   network, a port alias, a name that is none - and a list's own faults; a pipe's fingerprint and fields;
@@ -174,22 +190,25 @@ node 24:
   policy gone, the plugin off, the removal; and the rules - none while off, the marks as match rules that
   decide nothing (everything past the firewall, each destination, the zone's own segment last with its
   device's broadcast), a pass per destination and family for its mark, `any` a pass per family, the block of
-  what is still marked past the firewall, the pipes as `shaper1` and `shaper2` or as `dnpipe (0, down)`, the
+  what is still marked past the firewall, the download pipe as `dnpipe (0, down)` and the upload's on the way
+  out, a match rule per zone interface and family received-on it for the tag (the interface alone without
+  one), the
   tag quoted and only on a pass with a pipe, a pfctl keyword as the tag, a pipe off or gone left out, the
   labels and what changes them, a zone off, gone, without its rules or taken, a policy closed, priority 1000;
-- **the firewall hook** - `tools/test-firewall-hook.py`, 34 checks: every rule registered through
+- **the firewall hook** - `tools/test-firewall-hook.py`, 39 checks: every rule registered through
   `registerFilterRule()` on OPNsense 26.7, 26.7.3 to 26.7.8 and 27.1 as 26.7.8 announces it, nothing while
   off, without the library or when a rule is refused; and what the rules do by pf's own way of choosing to
-  a packet from each kind of host to each kind of destination - an allowed one passed through its family's
-  pipes with the tag, any other past the firewall blocked, the firewall's own addresses inside an allowed
+  a packet from each kind of host to each kind of destination - an allowed one passed with its family's
+  download pipe and the tag and through its upload pipe on the way out, nothing else's way out piped, any other past the firewall blocked, the firewall's own addresses inside an allowed
   network and the zone's own multicast, broadcast and link-local addresses (with a list, with `any`, with a
   listed network that holds them) **never decided by the plugin's rules**, anyone else's traffic not touched;
-- **the rules as OPNsense writes them** - `tools/test-render.php`, 15 checks: the same rules turned into pf's
+- **the rules as OPNsense writes them** - `tools/test-render.php`, 18 checks: the same rules turned into pf's
   text by OPNsense's own `Rule.php` and `FilterRule.php`, those of opnsense/core 26.7.9 (fetched by the
   checks at that tag) and of the 26.7 tree the project keeps: no rule commented out, the marks as `match`
   rules neither quick nor logged, the zone's segment a line an entry with `(igb2:broadcast)`, each keyword
-  where it belongs, `dnpipe (10002, 10000)`, `dnpipe (0, 10000)`, `tag "limit"`, an alias as its macro, an
-  interface's network as pf's dynamic one;
+  where it belongs, `dnpipe (0, 10000)`, `match out inet from {any} to {any} received-on igb2 tagged
+  "hotspot_limit" dnpipe 10002`, `tag "limit"`, an alias as its macro, an interface's network as pf's
+  dynamic one;
 - **Apply and the page's status** - `tools/test-apply.php`, 34 checks: `apply.php` and `status.php` with
   stand-ins of OPNsense's models, configd, pfctl and dnctl - four pipes made and recorded, saved once, the
   shaper reloaded, Apply again changing nothing, a limit changed in place, a pipe by hand kept and taken

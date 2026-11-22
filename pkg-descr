@@ -13,7 +13,7 @@ os-xgs-npu is installed, the rules that carry a limit set a tag that
 XGS: Settings, Never offloaded by a rule's tag, can name, which keeps
 those connections with the host, and connections are cut on the
 coprocessor first. Not measured with this plugin on an appliance yet;
-upload limits are not measured yet. Off by default.
+upload limits are not measured yet through its ports. Off by default.
 
 Plugin Changelog
 ================
