@@ -19,8 +19,9 @@ One policy for each captive portal zone, set on one page: the destinations its l
 
 > **Written, not released (2026-11-20).** The first part is here: each zone's allowed destinations and
 > its limits per client. Inspection is a later part. Off by default. Its lab ran on the second XGS 3300
-> and the XGS 136 on 2026-11-22: what ran there, with its figures, is under [What is tested](#what-is-tested),
-> and what has not run yet under [Not yet, and why](#not-yet-and-why). Through an XGS appliance's ports
+> and the XGS 136 on 2026-11-22, and on the XGS 136 again after the cut's fix on 2026-11-30: what ran there,
+> with its figures, is under [What is tested](#what-is-tested), and what has not run yet under
+> [Not yet, and why](#not-yet-and-why). Through an XGS appliance's ports
 > the limits kept to their pipes with the plugin's tag named in XGS: Settings, measured on the second
 > XGS 3300 ([below](#on-an-xgs-appliance)).
 
@@ -181,10 +182,13 @@ as it carries traffic.
   limits through its front ports (phase 0's steps B0-B2 with them): not run. Their far end is the second
   XGS 3300 on the link between the two appliances, and the test PC needs a temporary route to that link
   through the XGS 136, which has not been made. Everything on the XGS 136 ran on its host's path.
-- **The XGS 136 again, after the cut's fix** - the fix that keeps Apply's zone-wide cut to connections made
-  on the zone's own interfaces came from the second XGS 3300's lab, after the XGS 136 had run the cut; and
-  filter and shaper reloads under a policy ran on the second XGS 3300 only. Their run on the XGS 136 is
-  ready, and waits for it: it did not answer over its management link on 2026-11-30.
+- **A connection made before a filter reload runs below its limit after it** - not explained. Its rules and
+  pipes are back after every reload and no second is at 0, but on the second XGS 3300 (2026-11-22) the
+  download ran at 14-18.5 Mbit/s instead of 19.3 after the first reload, and on the XGS 136 (2026-11-30) at a
+  mean of 16.9 instead of 19.3, the upload at 9.44 instead of 9.65; connections made after a reload keep to
+  19.3. Every Apply and the installer reload the filter. On the XGS 136 the connection's pf states kept their
+  rules and pipes across the reload, and the download pipe went from no drop to 33 in the 8 s after it: the
+  change is in pf and dummynet on the host, and its cause has not been found.
 - **A plain OPNsense** - not run: the lab's virtual machines are started from an elevated window on the
   test PC, which this lab has not had.
 - **Many clients behind one pipe** - not measured.
@@ -252,6 +256,33 @@ appliance - the host's path only:
   installed over the old one: applied again, no connection left under the old label;
 - **the removal** with two policies in force and a stream running: nothing of the plugin's left, the
   stream cut, no package taken away.
+
+**On the XGS 136 again** (OPNsense 26.7.9_1, os-xgs-npu installed), 2026-11-30, after the cut's fix, from the
+tip of the branch that adds inspection on top of this part (the code the second XGS 3300 ran after the fix),
+inspection off for these points but the removal: the earlier install taken away with its own `uninstall.sh`
+first - nothing of it left, no package taken away - then this one installed the same way, off, config.xml
+unchanged; the same two zones and jails, the host's path only:
+
+- **the rules** - the plugin's 21 in their order, four pipes (20, 20, 10 and 10 Mbit/s), no `rules.error`;
+  each zone's client its own policy's destination only; **19.3 of 20 Mbit/s down and 9.65 of 10 up**;
+- **filter and shaper reloads** - a 60 s download, then a 60 s upload, across two filter reloads and a shaper
+  reload 10 s apart: after each the 21 rules, the upload's `match out` rule and the four pipes back, no
+  `rules.error`, no second at 0. The connection made before the first reload ran below its limit after it, as
+  on the second XGS 3300: the download 19.31 Mbit/s until it, then 12.8-19.3 (a mean of 16.9); the upload 9.65,
+  then 8.3-9.9 (a mean of 9.44). The same download with no reload kept 19.3 with no drop
+  ([above](#not-yet-and-why));
+- **the cut after its fix** - with the test PC's address on another interface in the zone's table, left there
+  by an old portal session: a download whose destination changed had no second with data from a second after
+  Apply, a 5 Mbit/s UDP stream whose destination was taken off none from two seconds after it and no state of
+  it left; no zone-wide cut, the test PC's connections on its own interface kept, and the session that ran the
+  test open through all four Applies;
+- **a limit changed** from 20 to 5 Mbit/s under a running download: not cut, 4.62-4.83 Mbit/s (a mean of 4.77
+  over 17 s), then back to 20; *Disable firewall rules* on the zone: none of its rules, its pipes taken out,
+  back once cleared; the plugin off under a stream: no rule or pipe, the stream cut, and on again 19.3;
+- **the same tree installed over itself** with both policies in force and a download running: still in force,
+  config.xml unchanged, the connection kept under its label, nothing cut, no second at 0;
+- **the removal** with two policies in force, one inspected, and a stream running: no rule, pipe, section or
+  file left, the stream cut, no package taken away.
 
 **Away from an appliance**, from this branch, on 2026-11-20 and again at its tip on 2026-11-29 - the
 checks, run under Python 3.14, PHP 8.5 and node 24:
@@ -321,7 +352,7 @@ checks, run under Python 3.14, PHP 8.5 and node 24:
   `py_compile` and pyflakes, `sh -n`, XML and JSON, nothing private, no Arabic in the code, the copyright
   line; and, by hand, the page kit (kit).
 
-Not tested: a plain OPNsense, the XGS 136's ports, and the XGS 136 after the cut's fix (above); in the checks,
+Not tested: a plain OPNsense and the XGS 136's ports (above); in the checks,
 OPNsense's models themselves - the tests give stand-ins of them - and pfctl itself: the rules are checked as
 OPNsense writes them, and pfctl loaded them in the lab on both appliances; the page's look, which is seen,
 not checked.
