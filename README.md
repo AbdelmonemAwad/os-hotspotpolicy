@@ -258,7 +258,8 @@ appliance - the host's path only:
   stream cut, no package taken away.
 
 **On the XGS 136 again** (OPNsense 26.7.9_1, os-xgs-npu installed), 2026-11-30, after the cut's fix, from the
-tip of the branch that adds inspection on top of this part (the code the second XGS 3300 ran after the fix),
+branch that adds inspection on top of this part, at its tip of the time (the code the second XGS 3300 ran
+after the fix; this part's code as it is here but for `self-update.py` and its test, changed after the run),
 inspection off for these points but the removal: the earlier install taken away with its own `uninstall.sh`
 first - nothing of it left, no package taken away - then this one installed the same way, off, config.xml
 unchanged; the same two zones and jails, the host's path only:
@@ -284,7 +285,7 @@ unchanged; the same two zones and jails, the host's path only:
 - **the removal** with two policies in force, one inspected, and a stream running: no rule, pipe, section or
   file left, the stream cut, no package taken away.
 
-**Away from an appliance**, from this branch, on 2026-11-20 and again at its tip on 2026-11-29 - the
+**Away from an appliance**, from this branch, on 2026-11-20 and again at its tip on 2026-11-30 - the
 checks, run under Python 3.14, PHP 8.5 and node 24:
 
 - **the rules and the pipes** - `tools/test-rules.php`, 91 checks: config.xml read as OPNsense hands it over,
@@ -345,10 +346,10 @@ checks, run under Python 3.14, PHP 8.5 and node 24:
   its mode and taken away, the menu, nothing copied with a syntax error, Apply's order and its stop, the
   removal's order while the scripts are there, nothing done in an upgrade, every configd action asked for
   there;
-- **the self-update** - `tools/test-self-update.py`, 67 checks, as os-blocklists has it, and a repository
-  with no release said as none, not as a failure;
-- **the strings** - `tools/check-strings.py`: each of the 94 strings the GUI shows is in `source.json`; 25
-  have their Arabic in opnsense-arabic already, the other 69 come with its pull request for this part;
+- **the self-update** - `tools/test-self-update.py`, 67 checks: os-blocklists' 45, and 22 for a repository
+  with no release, said as none, not as a failure;
+- **the strings** - `tools/check-strings.py`: each of the 94 strings the GUI shows is in `source.json`, and
+  all 94 have their Arabic in opnsense-arabic;
 - **the rest** - every installed file removed by the uninstaller (`tools/check-uninstall.sh`), `php -l`,
   `py_compile` and pyflakes, `sh -n`, XML and JSON, nothing private, no Arabic in the code, the copyright
   line; and, by hand, the page kit (kit).
