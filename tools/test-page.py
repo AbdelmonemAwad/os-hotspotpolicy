@@ -11,8 +11,12 @@ clients, pipes changed by hand and the last Apply, failed or not; the fifth card
 installed and a policy has a limit - the tag named in XGS: Settings or not, with phase 0's figure; each quiet
 line shown when it should be and only then - off, without os-xgs-npu, the tag named or not or none, the upload
 limits not measured, changes not applied, pipes by hand, pipes no policy needs, pf's rules unread - and the tag
-written into its line as text; the grid's formatters - the destinations and those left out, escaped, each
-limit, each state with the clients, what is not applied and the pipes changed by hand; taking a policy's pipes
+written into its line as text; inspection (phase 2): its card - zones pf hands to Suricata, whether it runs,
+waiting for Intrusion Detection in Divert mode or for the next Apply, or a zone still diverted while it is not -
+and its lines: waiting, a zone still diverted and closed until Apply, Suricata not running and what that drops,
+on the coprocessor only a connection's start seen unless the tag is named, the tag named; the grid's
+formatters - the destinations and those left out, escaped, each limit, each inspection, each state with the
+clients, what is not applied and the pipes changed by hand; taking a policy's pipes
 back, asked first, then the API with the row's id, what it did said, the page read again; Apply from each tab,
 with what was cut; every formatter the grid's columns name defined, every element the script looks for by id
 on the page; and that nothing on the page says an upload limit holds, nor any string the GUI shows that a
@@ -111,7 +115,7 @@ function saveFormToEndpoint(url, form, cb) { calls.push('SAVE ' + url + ' ' + fo
 function mapDataToFormUI(map) { calls.push('MAP ' + Object.values(map).join(' ')); return { done: function (fn) { fn(); } }; }
 const BootstrapDialog = { TYPE_WARNING: 'warning', confirm: function (o) { dialogs.push(o.title); o.callback(true); } };
 const QUIET = ['hp-off', 'hp-alone', 'hp-kept', 'hp-untagged', 'hp-notag', 'hp-upload', 'hp-pending', 'hp-byhand', 'hp-orphans',
-    'hp-pf'];
+    'hp-pf', 'hp-ids', 'hp-diverting', 'hp-suricata', 'hp-inspect-start', 'hp-inspect-kept'];
 function cards() {
     return ((elements['hp-cards'] || { kids: [] }).kids).map(function (c) {
         return [c.cls.replace('xgs-card', '').trim(), c.kids[1].txt, c.kids[2].txt, c.kids[3].txt];
@@ -119,7 +123,8 @@ function cards() {
 }
 function quiet() {
     const out = {};
-    QUIET.forEach(function (id) { if (elements[id] && elements[id].shown) { out[id] = elements[id].txt; } });
+    /* an explanation's text is in its inner element, the one full help shows */
+    QUIET.forEach(function (id) { if (elements[id] && elements[id].shown) { out[id] = (elements[id + '-help'] || elements[id]).txt; } });
     return out;
 }
 '''
@@ -156,6 +161,22 @@ out.pending = show(patch({ counts: Object.assign({}, base.counts, { pending: 1 }
 out.byhand = show(patch({ orphans: 2, pf: false, counts: Object.assign({}, base.counts, { by_hand: 2 }) }));
 out.failed = show(patch({ last: { apply: { at: 1763640000, mode: 'apply', status: 'failed' }, cut: null } }));
 out.never = show(patch({ last: { apply: null, cut: null } }));
+const inspecting = Object.assign({}, base.counts, { inspected: 1, inspect_waits: 0 });
+out.inspect_run = show(patch({ counts: inspecting, ids: { enabled: true, mode: 'divert', ready: true, running: true } }));
+out.inspect_down = show(patch({ counts: inspecting, ids: { enabled: true, mode: 'divert', ready: true, running: false } }));
+out.inspect_unknown = show(patch({ counts: inspecting, ids: { enabled: true, mode: 'divert', ready: true, running: null } }));
+out.inspect_wait = show(patch({ counts: Object.assign({}, base.counts, { inspected: 0, inspect_waits: 1 }),
+    ids: { enabled: true, mode: 'netmap', ready: false, running: true } }));
+out.inspect_hw = show(patch({ counts: Object.assign({}, inspecting, { limits: 0 }), xgs: { installed: true, flow_tag: '', named: false },
+    ids: { enabled: true, mode: 'divert', ready: true, running: true } }));
+out.inspect_kept = show(patch({ counts: Object.assign({}, inspecting, { limits: 0 }),
+    xgs: { installed: true, flow_tag: 'hotspot_limit', named: true }, ids: { enabled: true, mode: 'divert', ready: true, running: true } }));
+out.inspect_off = show(patch({ enabled: false, counts: Object.assign({}, inspecting, { in_force: 0 }),
+    ids: { enabled: true, mode: 'divert', ready: true, running: false } }));
+out.inspect_next = show(patch({ counts: Object.assign({}, base.counts, { inspected: 0, inspect_waits: 0, inspect_pending: 1 }),
+    ids: { enabled: true, mode: 'divert', ready: true, running: true } }));
+out.inspect_closed = show(patch({ counts: Object.assign({}, base.counts, { inspected: 0, inspect_waits: 0, diverting: 1 }),
+    ids: { enabled: false, mode: 'divert', ready: false, running: null } }));
 
 show(base);
 const f = g.options.formatters;
@@ -168,11 +189,35 @@ out.cells = {
     up: f.limit({ id: 'upload' }, { uuid: 'u1', download: '20', upload: '' }),
     force: f.state({}, { uuid: 'u1' }),
     norules: f.state({}, { uuid: 'u2' }),
-    missing: f.state({}, { uuid: 'zz' })
+    missing: f.state({}, { uuid: 'zz' }),
+    noinspect: f.inspect({ id: 'inspect' }, { uuid: 'u1', inspect: '0' })
 };
+show(patch({ policies: [Object.assign({}, base.policies[0], { inspect: 'on' }), Object.assign({}, base.policies[1], { inspect: null })] }));
+out.cells.inspect_on = f.inspect({ id: 'inspect' }, { uuid: 'u1', inspect: '1' });
+out.cells.inspect_asked = f.inspect({ id: 'inspect' }, { uuid: 'u2', inspect: '1' });
+show(patch({ policies: [Object.assign({}, base.policies[0], { inspect: 'ids_off' }), Object.assign({}, base.policies[1],
+    { inspect: 'ids_mode' })] }));
+out.cells.inspect_off = f.inspect({ id: 'inspect' }, { uuid: 'u1', inspect: '1' });
+out.cells.inspect_mode = f.inspect({ id: 'inspect' }, { uuid: 'u2', inspect: '1' });
+show(patch({ policies: [Object.assign({}, base.policies[0], { inspect: 'pending' }), Object.assign({}, base.policies[1],
+    { inspect: 'unknown' })] }));
+out.cells.inspect_pending = f.inspect({ id: 'inspect' }, { uuid: 'u1', inspect: '1' });
+out.cells.inspect_unread = f.inspect({ id: 'inspect' }, { uuid: 'u2', inspect: '1' });
+show(patch({ policies: [Object.assign({}, base.policies[0], { inspect: 'diverting' }), base.policies[1]] }));
+out.cells.inspect_closed = f.inspect({ id: 'inspect' }, { uuid: 'u1', inspect: '1' });
+out.cells.inspect_closed_unasked = f.inspect({ id: 'inspect' }, { uuid: 'u1', inspect: '0' });
 show(hand);
 out.cells.hand = f.state({}, { uuid: 'u1' });
 show(base);
+/* the empty grid's line, from the grid's own load: none, a search phrase, a row added, the last deleted, a failed call */
+function load(phrase, response) {
+    g.options.requestHandler({ searchPhrase: phrase, current: 1 });
+    g.options.responseHandler(response);
+    const e = elements['hp-policies-empty'];
+    return e.shown ? e.txt : false;
+}
+out.empty = [load('', { rows: [], total: 0 }), load('guest', { rows: [], total: 0 }), load('', { rows: [{ uuid: 'u1' }], total: 1 }),
+    load('', { rows: [], total: 0 }), load('', { status: 'failed' }), load('', undefined)];
 calls.length = 0;
 answers['/api/hotspotpolicy/service/reclaim/u1'] = { status: 'ok', changes: ['pipe 10004: Guests, download IPv4 made again, taken back'],
     cut: { status: 'ok', cut: 2 } };
@@ -213,7 +258,7 @@ check('the grid: on the settings API, every formatter its columns need, and the 
       {'search': '/api/hotspotpolicy/settings/search_policies', 'get': '/api/hotspotpolicy/settings/get_policy/',
        'set': '/api/hotspotpolicy/settings/set_policy/', 'add': '/api/hotspotpolicy/settings/add_policy/',
        'del': '/api/hotspotpolicy/settings/del_policy/', 'toggle': '/api/hotspotpolicy/settings/toggle_policy/',
-       'formatters': ['destinations', 'limit', 'state'], 'commands': ['reclaim']})
+       'formatters': ['destinations', 'inspect', 'limit', 'state'], 'commands': ['reclaim']})
 check('on, without os-xgs-npu: four cards - one policy in force of the zones, 12 clients, no pipe by hand, the last Apply',
       [c[:3] for c in out['on']['cards']],
       [['ok', 'Policies in force', '1'], ['', 'Clients now', '12'], ['', 'Pipes changed by hand', '0'],
@@ -246,7 +291,57 @@ check('pipes changed by hand: the card amber with its count, the line; pipes no 
       (['warn', 'Pipes changed by hand', '2'], ['hp-alone', 'hp-byhand', 'hp-orphans', 'hp-pf']))
 check('the last Apply failed: its card red', out['failed']['cards'][3][0], 'bad')
 check('no Apply yet: said', out['never']['cards'][3][2:], ['not yet', ' '])
+check('inspection, Suricata running: a card with the zones handed to it, green; no line',
+      (out['inspect_run']['cards'][4], list(out['inspect_run']['quiet'])),
+      (['ok', 'Zones inspected', '1', 'Suricata is running'], ['hp-alone']))
+check('inspection, Suricata not running: the card red, and the line that says what is dropped',
+      (out['inspect_down']['cards'][4][:4], 'hp-suricata' in out['inspect_down']['quiet']),
+      (['bad', 'Zones inspected', '1', 'Suricata is not running'], True))
+check('inspection, whether Suricata runs not read: a grey card that says so, no line about it',
+      (out['inspect_unknown']['cards'][4], 'hp-suricata' in out['inspect_unknown']['quiet']),
+      (['', 'Zones inspected', '1', 'whether Suricata runs is not known'], False))
+check('inspection asked, Intrusion Detection not in Divert mode: the card amber, waiting, and the line that says where to turn it on',
+      (out['inspect_wait']['cards'][4], sorted(out['inspect_wait']['quiet'])),
+      (['warn', 'Zones inspected', '0', 'Intrusion Detection is not on in Divert mode'], ['hp-alone', 'hp-ids']))
+START = re.search(r'<span id="hp-inspect-start"[^>]*>\{\{ lang\._\(\'((?:[^\'\\]|\\.)*)\'\) \}\}</span>', MARKUP).group(1)
+check('inspection with os-xgs-npu, the tag not named: no card for limits, the line that only a connection\'s start is seen, '
+      'with phase 0\'s figure and that the plugin never changes XGS: Settings',
+      (len(out['inspect_hw']['cards']), list(out['inspect_hw']['quiet']),
+       'first 10 seconds' in START, 'never changes XGS: Settings' in START),
+      (5, ['hp-inspect-start'], True, True))
+check('inspection with os-xgs-npu, the tag named: the line naming the tag, not measured yet',
+      (list(out['inspect_kept']['quiet']), 'tag hotspot_limit too' in out['inspect_kept']['quiet'].get('hp-inspect-kept', ''),
+       'not measured with this plugin yet' in out['inspect_kept']['quiet'].get('hp-inspect-kept', '')),
+      (['hp-inspect-kept'], True, True))
+check('the plugin off: no inspection card, no inspection line', (len(out['inspect_off']['cards']), list(out['inspect_off']['quiet'])),
+      (4, ['hp-off']))
+check('inspection turned on, pf not diverting before the next Apply: the card amber, none counted, saying so; no line of '
+      'inspection',
+      (out['inspect_next']['cards'][4], list(out['inspect_next']['quiet'])),
+      (['warn', 'Zones inspected', '0', 'handed to Suricata at the next Apply'], ['hp-alone']))
+DIVERTING = re.search(r'(<span id="hp-diverting"[^>]*>)\{\{ lang\._\(\'((?:[^\'\\]|\\.)*)\'\) \}\}</span>', MARKUP)
+CLOSED = 'A zone\'s rules still hand its traffic to Suricata, and Intrusion Detection is not on in Divert mode now'
+BS = chr(92)
+check('a zone pf still diverts while Intrusion Detection is off: the card red, the red line that its clients reach nothing '
+      'until Apply here, never the line that it is not inspected',
+      (out['inspect_closed']['cards'][4], sorted(out['inspect_closed']['quiet']),
+       DIVERTING.group(2).replace(BS + "'", "'").startswith(CLOSED),
+       'reach nothing past this firewall over IPv4 until you Apply here' in DIVERTING.group(2),
+       'class="text-danger"' in DIVERTING.group(1)),
+      (['bad', 'Zones inspected', '0', 'Intrusion Detection is not on in Divert mode'], ['hp-alone', 'hp-diverting'], True, True,
+       True))
 c = out['cells']
+check('inspection in the grid: none; IPv4 handed to Suricata; asked, the status not holding it; waiting, and why; at the '
+      'next Apply; not known; still diverted, red, asked or not',
+      [c['noinspect'], c['inspect_on'], c['inspect_asked'], c['inspect_off'], c['inspect_mode'], c['inspect_pending'],
+       c['inspect_unread'], c['inspect_closed'], c['inspect_closed_unasked']],
+      ['<span class="text-muted">-</span>', '<span class="text-success">IPv4 handed to Suricata</span>', 'asked',
+       '<span class="text-warning">waits: Intrusion Detection is off</span>',
+       '<span class="text-warning">waits: Intrusion Detection is not in Divert mode</span>',
+       '<span class="text-warning">handed to Suricata at the next Apply</span>',
+       '<span class="text-warning">not known: pf&#039;s rules could not be read</span>',
+       '<span class="text-danger">its rules still hand it to Suricata, which is not in Divert mode: Apply</span>',
+       '<span class="text-danger">its rules still hand it to Suricata, which is not in Divert mode: Apply</span>'])
 check('the destinations as the API gives them; those left out named, escaped, with why',
       [c['dest'], c['skipped']],
       ['<span dir="ltr">198.51.100.0/24, servers</span>',
@@ -295,11 +390,34 @@ with open(SOURCE, encoding='utf-8') as handle:
     shown = json.load(handle)
 check('no string the GUI shows says a limit or a pipe holds', [s for s in shown if re.search(r'\b(?:limits?|pipes?)\b', s, re.I) and
                                                                re.search(r'\b(?:hold|holds|held)\b', s, re.I)], [])
-alone = re.search(r'<span id="hp-alone"[^>]*>\{\{ lang\._\(\'((?:[^\'\\]|\\.)*)\'\) \}\}</span>', MARKUP).group(1)
+alone = re.search(r'<span id="hp-alone"[^>]*><span class="hidden" data-for="help_for_page">\{\{ lang\._\(\'((?:[^\'\\]|\\.)*)\'\) \}\}</span>', MARKUP).group(1)
 check('without os-xgs-npu, and with the tag named: the lines say where the pipes act and that it is not measured yet',
       (alone.endswith('goes through its pipes; not measured with this plugin yet.'),
        'uploads are not measured yet' in out['named']['quiet']['hp-kept'], '19.4 Mbit/s' in out['named']['quiet']['hp-kept']),
       (True, True, True))
+
+# the standard of the family's pages: one line of context on the tab, explanations behind OPNsense's full help,
+# about six columns shown and the rest in the column chooser, an empty grid that says why
+check('the empty grid: a line that says to add a policy, not for a search phrase, gone with a row, back when the last is '
+      'deleted, not for a failed call',
+      out['empty'], ['No policy yet: add one for a captive portal zone with the + button, then Apply.', False, False,
+                     'No policy yet: add one for a captive portal zone with the + button, then Apply.', False, False])
+check("the Policies tab opens with its line and OPNsense's full help switch",
+      (bool(re.search(r'<div id="policies"[^>]*>\s*<div class="hp-bar clearfix">', MARKUP)), 'id="show_all_help_policies"' in MARKUP),
+      (True, True))
+check('every explanation on the page is behind full help: the three of the Policies tab, and the three of os-xgs-npu above the '
+      'tabs, each inside the element its state shows',
+      (len(re.findall(r'<div class="hidden text-muted hp-note" data-for="help_for_policies">', MARKUP)),
+       bool(re.search(r'<span id="hp-alone"[^>]*><span class="hidden" data-for="help_for_page">', MARKUP)),
+       bool(re.search(r'<span id="hp-kept"[^>]*><span id="hp-kept-help" class="hidden" data-for="help_for_page">', MARKUP)),
+       bool(re.search(r'<span id="hp-inspect-kept"[^>]*><span id="hp-inspect-kept-help" class="hidden" '
+                      r'data-for="help_for_page">', MARKUP)),
+       re.findall(r'<div class="text-muted hp-note">', MARKUP)),
+      (3, True, True, True, []))
+columns = re.findall(r'<th data-column-id="(\w+)"([^>]*)>', MARKUP)
+check('the grid shows seven columns; Inspection and Description stay in the column chooser, and the ID hidden as before',
+      ([c for c, attrs in columns if 'data-visible="false"' not in attrs], [c for c, attrs in columns if 'data-visible="false"' in attrs]),
+      (['enabled', 'zone', 'destinations', 'download', 'upload', 'state', 'commands'], ['uuid', 'inspect', 'description']))
 
 print('%d of %d checks failed' % (failures, checks) if failures else '%d checks passed' % checks)
 sys.exit(1 if failures else 0)

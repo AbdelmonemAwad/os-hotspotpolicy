@@ -27,7 +27,7 @@ namespace OPNsense\HotspotPolicy;
  *       169.254.0.0/16, ff00::/8, fe80::/10 } tag hsp_N_local  the zone's own segment, never past it
  *   for each D and each of its families, its pass -
  *     pass in quick on IF inet|inet6 from <zone> to ! (self) tagged hsp_N_x keep state
- *         [the zone's pipes] [tag "T"]                           D's traffic past this firewall
+ *         [the zone's pipes] [divert-to 8000, inet] [tag "T"]    D's traffic past this firewall
  *   block in quick on IF from <zone> to ! (self) tagged hsp_N_past   every other destination past it
  *   for each family with an upload limit -
  *     match out inet|inet6 received-on IF tagged "T" dnpipe UP         its upload, on its way out
@@ -76,11 +76,32 @@ namespace OPNsense\HotspotPolicy;
  * rule, never named: FilterRule disables a rule whose shaper it cannot find, and a pass gone would block
  * its destination.
  *
- * LABELS. Each pass is labelled hsp-N-<12 hex> from its zone, destination, family, pipes and tag, so a
- * connection made under one that has changed or gone carries a label no rule has any more: scripts/
+ * INSPECTION (settled point nq8a, phase 2): a policy that asks for it hands its passes to Suricata in its
+ * Divert (IPS) mode - `divert-to 8000`, the one divert target OPNsense offers (core's scripts/filter/
+ * list_divert_sockets.php), where Suricata listens in that mode (the IDS template's rc.conf.d) - so each zone
+ * is inspected or not on its own, the Intrusion Detection's one list of interfaces is never changed and
+ * Suricata is never restarted for it. Only while Intrusion Detection is on in Divert mode: pf drops what it
+ * diverts while divert(4) is not loaded (pf.c, "divert(4) is not loaded") and divert(4) drops what reaches a
+ * port nobody listens on, so a divert-to with Suricata in another mode would close the zone. Suricata stopped
+ * while in Divert mode drops it too - an IPS fails closed, as OPNsense's own divert rules do; the page says
+ * so. pf sends the packet to Suricata first and to the rule's pipes when Suricata gives it back (pf_test():
+ * the divert returns before pf_dummynet(), the packet looped back is passed by its state and then piped), so
+ * the two go together on one pass. IPv4 alone: FreeBSD's pf_test() diverts on its IPv4 path and Suricata's
+ * divert capture reads an IPv4 divert socket, and divert-to on an IPv6 pass is not measured, so an inspected
+ * policy's IPv6 passes are as without inspection and the page says IPv6 is not inspected. Intrusion
+ * Detection's own Apply does not reload the filter, so a zone keeps the rules it had until something does:
+ * the status reads that from pf and the page says it. An inspected pass sets the tag as a pass with a pipe
+ * does: on an XGS appliance Suricata sees only how a connection the coprocessor takes over starts (phase 0's A5 on an XGS
+ * 3300, 2026-11-20: its last alert in a connection's first 10 seconds, less than a tenth of its bytes), and
+ * the tag named in XGS: Settings keeps the connection with the host.
+ *
+ * LABELS. Each pass is labelled hsp-N-<12 hex> from its zone, destination, family, pipes, tag and inspection,
+ * so a connection made under one that has changed or gone carries a label no rule has any more: scripts/
  * hotspotpolicy/cut.py cuts those at Apply (nq9) - a destination taken off the list, a limit set, changed
- * from one pipe to another or taken off, another tag. A mark is hsp-N-to-<12 hex>, the other two hsp-N-past
- * and hsp-N-local, the block hsp-N-block, an upload's match on the way out hsp-N-up.
+ * from one pipe to another or taken off, another tag, inspection turned on or off. pf decides that too when
+ * a connection opens: its state keeps the rule it was made by, divert-to with it, so only the cut puts an
+ * open connection under the new rule. A mark is hsp-N-to-<12 hex>, the other two hsp-N-past and
+ * hsp-N-local, the block hsp-N-block, an upload's match on the way out hsp-N-up.
  *
  * A zone gets nothing while the plugin is off, its policy is off, the zone is off or not there, or has
  * "Disable firewall rules" set (nq10): then the portal registers none of its own either, and the plugin's
@@ -118,6 +139,8 @@ class Rules
     // and, per interface, its device's broadcast (pf's (device:broadcast)) - as pf.conf(5)'s own example of
     // what is not to be routed, and as cut.py's past_this_firewall() leaves out
     const LOCAL = ['224.0.0.0/4', '255.255.255.255', '169.254.0.0/16', 'ff00::/8', 'fe80::/10'];
+    // where Suricata listens in its Divert (IPS) mode, and the one divert target OPNsense lists
+    const DIVERT_PORT = '8000';
 
     /* --- config.xml, as an array ------------------------------------------------------------------- */
 
@@ -202,6 +225,11 @@ class Rules
             // as the portal logs its own: the default pass and block rules' logging settings
             'log_pass' => !isset($config['syslog']['nologdefaultpass']),
             'log_block' => !isset($config['syslog']['nologdefaultblock']),
+            // Intrusion Detection as its model holds it (IDS.xml's defaults: off, pcap), for inspection
+            'ids' => [
+                'enabled' => self::text(self::path($config, ['OPNsense', 'IDS', 'general']), 'enabled', '0') === '1',
+                'mode' => self::text(self::path($config, ['OPNsense', 'IDS', 'general']), 'mode', 'pcap'),
+            ],
         ];
         foreach (self::rows(self::path($config, ['OPNsense', 'HotspotPolicy', 'policies', 'policy'])) as $row) {
             $in['policies'][] = [
@@ -213,6 +241,7 @@ class Rules
                 'download' => self::text($row, 'download'),
                 'upload' => self::text($row, 'upload'),
                 'description' => self::text($row, 'description'),
+                'inspect' => self::text($row, 'inspect', '0') === '1',
                 'pipes' => self::record(self::text($row, 'pipes')),
             ];
         }
@@ -463,6 +492,18 @@ class Rules
     }
 
     /**
+     * Whether a policy's passes can be handed to Suricata now, and if not why: null, or ids_off (Intrusion
+     * Detection is off), ids_mode (it is on in another mode than Divert). The plugin never changes either.
+     */
+    public static function inspection(array $in)
+    {
+        if (!$in['ids']['enabled']) {
+            return 'ids_off';
+        }
+        return $in['ids']['mode'] === 'divert' ? null : 'ids_mode';
+    }
+
+    /**
      * The slots a policy wants pipes for: each limit set, both families. None while the plugin, the policy
      * or its zone is off.
      */
@@ -613,9 +654,11 @@ class Rules
 
     /**
      * Every rule the hook registers, in order, as [priority, conf]; and what each policy came to:
-     * [rules => [...], policies => [uuid => [state, zoneid, labels, skipped, pipes, destinations]], labels =>
-     * [zoneid => [pass labels]]]. A policy's state: in_force; or plugin_off, off, zone_missing, zone_off,
-     * zone_no_rules, zone_taken (another policy has the zone), empty (none of its destinations can be named).
+     * [rules => [...], policies => [uuid => [state, zoneid, labels, skipped, pipes, destinations, inspect]],
+     * labels => [zoneid => [pass labels]]]. A policy's state: in_force; or plugin_off, off, zone_missing,
+     * zone_off, zone_no_rules, zone_taken (another policy has the zone), empty (none of its destinations can be
+     * named). Its inspect: null when it does not ask for inspection or is not in force; on, its IPv4 passes
+     * handed to Suricata; or why they are not yet, inspection()'s ids_off or ids_mode.
      */
     public static function build(array $in)
     {
@@ -626,7 +669,7 @@ class Rules
             $zone = $in['zones'][$policy['zone']] ?? null;
             $state = [
                 'state' => 'in_force', 'zoneid' => $zone['zoneid'] ?? null, 'labels' => [], 'skipped' => [],
-                'pipes' => [], 'destinations' => $policy['destinations'],
+                'pipes' => [], 'destinations' => $policy['destinations'], 'inspect' => null,
             ];
             if (!$in['enabled']) {
                 $state['state'] = 'plugin_off';
@@ -664,6 +707,12 @@ class Rules
                         $state['pipes'][$slot] = $pipe[1];
                     }
                 }
+            }
+            $inspect = false;
+            if ($policy['inspect']) {
+                $waits = self::inspection($in);
+                $state['inspect'] = $waits ?? 'on';
+                $inspect = $waits === null;
             }
             $any = isset($dests['any']);
             $past = 'hsp_' . $zoneid . '_past';
@@ -711,20 +760,34 @@ class Rules
                         if ($down !== null) {
                             $conf['dn'] = sprintf('dnpipe (0, %d)', $down[1]);
                         }
+                        // IPv4 only: pf_test() diverts on its IPv4 path and Suricata's divert capture opens an
+                        // IPv4 divert socket, and divert-to on an IPv6 pass is not measured - it could pass
+                        // uninspected or close the zone's IPv6 - so IPv6 passes as without inspection, and the
+                        // page says so
+                        $diverted = $inspect && $family === 'inet';
+                        if ($diverted) {
+                            $conf['divert-to'] = self::DIVERT_PORT;
+                        }
                         $families[$family] = true;
                         $piped = $up !== null || $down !== null;
-                        if ($piped && $tag !== '') {
+                        // kept with the host where the tag is named: a pipe, and Suricata, see nothing of a
+                        // connection once the coprocessor carries it
+                        $held = $piped || $diverted;
+                        if ($held && $tag !== '') {
                             // quoted: FilterRule writes it as given, and pfctl lexes a bare word that is one
                             // of its keywords - limit, queue, state, label, max, prio... - as that keyword,
                             // which would refuse the whole ruleset; quoted, it is a name whatever it says
                             $conf['tag'] = '"' . $tag . '"';
                         }
-                        // an upload pipe adds "out": a connection made while the upload was piped inbound is cut
+                        // an upload pipe adds "out": a connection made while the upload was piped inbound is cut;
+                        // inspection added last, and only where asked, so a pass without it keeps the label it had
+                        // before inspection was there
                         $label = self::label($zoneid, implode('|', ['pass', $entry, $family, $up[1] ?? 0, $down[1] ?? 0,
-                            $piped ? $tag : '']) . ($up !== null ? '|out' : ''));
+                            $held ? $tag : '']) . ($up !== null ? '|out' : '') . ($diverted ? '|inspect' : ''));
                         $conf['label'] = $label;
                         $conf['descr'] = self::DESCRIPTION . $name . ' to ' . $entry .
-                            ($family === 'inet' ? ' (IPv4)' : ' (IPv6)') . ($piped ? ', limited per client' : '');
+                            ($family === 'inet' ? ' (IPv4)' : ' (IPv6)') . ($piped ? ', limited per client' : '') .
+                            ($diverted ? ', inspected' : '');
                         $conf['log'] = $in['log_pass'];
                         $conf['#ref'] = self::REF;
                         $out['rules'][] = [self::PRIORITY, $conf];

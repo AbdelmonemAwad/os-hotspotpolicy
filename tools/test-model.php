@@ -16,7 +16,7 @@
  * or its switch changed; a policy not changed not judged again, unless the
  * whole model is (an alias taken away later must not keep another policy from being saved); and the
  * model's own XML in step with what library Rules reads - its mount, its fields, its defaults (off, the tag
- * hotspot_limit), the masks of the tag and the limits.
+ * hotspot_limit, inspection off), the masks of the tag and the limits.
  *
  *   php tools/test-model.php
  */
@@ -243,10 +243,13 @@ namespace {
     $xml = file_get_contents($root . '/src/opnsense/mvc/app/models/OPNsense/HotspotPolicy/HotspotPolicy.xml');
     check(strpos($xml, '<mount>//OPNsense/HotspotPolicy</mount>') !== false, 'the model\'s mount: where Rules::read() looks');
     preg_match_all('/<([a-z_]+) type="(?!ArrayField)[A-Za-z]+Field"/', $xml, $m);
-    check($m[1] === ['enabled', 'tag', 'enabled', 'zone', 'destinations', 'download', 'upload', 'description', 'pipes'],
+    check($m[1] === ['enabled', 'tag', 'enabled', 'zone', 'destinations', 'download', 'upload', 'inspect', 'description',
+        'pipes'],
         'the model\'s fields: the ones Rules::read() takes, by those names - got ' . implode(',', $m[1]));
     check((bool)preg_match('#<enabled type="BooleanField">\s*<Required>Y</Required>\s*<Default>0</Default>#', $xml),
         'off by default');
+    check((bool)preg_match('#<inspect type="BooleanField">\s*<Required>Y</Required>\s*<Default>0</Default>#', $xml),
+        'inspection off by default: an IPS that is not running drops what is handed to it');
     check((bool)preg_match('#<tag type="TextField">\s*<Required>N</Required>\s*<Default>hotspot_limit</Default>#', $xml) &&
         preg_match(Rules::TAG, 'hotspot_limit'), 'the tag hotspot_limit by default, one the rules write');
     preg_match('#<tag type="TextField">.*?<Mask>(.*?)</Mask>#s', $xml, $tagmask);

@@ -11,7 +11,13 @@
  * saved and not applied says so; the logged-in clients of each zone with a policy (the portal's table of
  * them, `pfctl -T show`); what os-xgs-npu is told to keep with the host (XGS: Settings, Never offloaded by
  * a rule's tag) against the tag the plugin's passes set (settled point nq4a: the page asks the owner to
- * name it there, the plugin never writes os-xgs-npu's settings); and the last Apply and cut.
+ * name it there, the plugin never writes os-xgs-npu's settings); whether Intrusion Detection is on in
+ * Divert mode and Suricata running, for the policies that ask for inspection (settled point nq8a: an
+ * inspected zone's traffic past this firewall is dropped while Suricata does not run); whether pf diverts
+ * each zone now, read from its rules and not from config.xml, since Intrusion Detection's own Apply does not
+ * reload the filter: a zone whose rules still divert while Intrusion Detection is off or in another mode
+ * reaches nothing past this firewall, and one turned on is not inspected before the next Apply; and the
+ * last Apply and cut.
  *
  * Nothing here writes but the system log, when something stops it. One JSON answer, exit 0.
  */
@@ -24,6 +30,7 @@ use OPNsense\HotspotPolicy\Rules;
 $state = getenv('HOTSPOTPOLICY_STATE') ?: '/var/db/os-hotspotpolicy';
 $pfctl = getenv('HOTSPOTPOLICY_PFCTL') ?: '/sbin/pfctl';
 $project = getenv('HOTSPOTPOLICY_PROJECT') ?: '/usr/local/opnsense/scripts/xgs';
+$pgrep = getenv('HOTSPOTPOLICY_PGREP') ?: '/bin/pgrep';
 
 function json_file($path)
 {
@@ -46,17 +53,31 @@ $in = Rules::read($config);
 $built = Rules::build($in);
 $plan = Rules::plan($in);
 
-/* the plugin's pass labels pf holds now, by zone id; null when pf's rules cannot be read */
+/* the plugin's pass labels pf holds now, by zone id, and the zones whose passes pf diverts now (pfctl prints
+   a rule's divert-to as "divert-to"); both null when pf's rules cannot be read */
 $held = null;
+$diverts = null;
 exec(escapeshellarg($pfctl) . ' -sr 2>/dev/null', $lines, $status);
 if ($status === 0) {
     $held = [];
+    $diverts = [];
     foreach ($lines as $line) {
         if (preg_match_all('/label "(hsp-([0-9]{1,2})-[0-9a-f]{12})"/', $line, $m, PREG_SET_ORDER)) {
             foreach ($m as $hit) {
                 $held[$hit[2]][$hit[1]] = true;
+                if (preg_match('/(^|\s)divert-to\s/', $line)) {
+                    $diverts[$hit[2]] = true;
+                }
             }
         }
+    }
+}
+$ready = Rules::inspection($in) === null;
+/* the zones whose built passes are diverted: a policy whose destinations are all IPv6 has none */
+$wants = [];
+foreach ($built['rules'] as $rule) {
+    if (isset($rule[1]['divert-to']) && preg_match('/^hsp-([0-9]{1,2})-/', $rule[1]['label'] ?? '', $m)) {
+        $wants[$m[1]] = true;
     }
 }
 
@@ -85,7 +106,7 @@ $orphans = count($plan['delete']);
 
 $policies = [];
 $counts = ['policies' => count($in['policies']), 'in_force' => 0, 'clients' => 0, 'by_hand' => 0, 'limits' => 0,
-    'uploads' => 0, 'pending' => 0];
+    'uploads' => 0, 'pending' => 0, 'inspected' => 0, 'inspect_waits' => 0, 'inspect_pending' => 0, 'diverting' => 0];
 $tables = [];
 foreach ($in['policies'] as $policy) {
     $b = $built['policies'][$policy['uuid']];
@@ -101,6 +122,7 @@ foreach ($in['policies'] as $policy) {
         'upload' => $policy['upload'],
         'clients' => null,
         'applied' => null,
+        'inspect' => $b['inspect'],
     ];
     $want = in_array($b['state'], ['in_force', 'empty'], true) ? $b['labels'] : [];
     $now = $held === null || $b['zoneid'] === null ? null : array_keys($held[(string)$b['zoneid']] ?? []);
@@ -111,6 +133,26 @@ foreach ($in['policies'] as $policy) {
     }
     if ($entry['applied'] === false) {
         $counts['pending']++;
+    }
+    /*
+     * Its inspection as pf holds it: on, its zone diverted with Intrusion Detection in Divert mode; pending,
+     * asked and ready, not diverted before the next Apply; diverting, its zone still diverted while Intrusion
+     * Detection is off or in another mode - nothing listens on the divert port, so the zone's clients reach
+     * nothing past this firewall over IPv4 until Apply, asked or not; ids_off or ids_mode, asked and nothing
+     * diverted; unknown, asked and pf's rules not read; null otherwise.
+     */
+    $zid = $b['zoneid'] === null ? null : (string)$b['zoneid'];
+    $asked = $b['inspect'] !== null;
+    $diverted = $diverts === null || $zid === null ? null : isset($diverts[$zid]);
+    if ($diverted === null) {
+        $entry['inspect'] = $asked ? 'unknown' : null;
+    } elseif ($ready) {
+        $entry['inspect'] = $diverted ? 'on' : ($asked && isset($wants[$zid]) ? 'pending' : null);
+    } else {
+        $entry['inspect'] = $diverted ? 'diverting' : $b['inspect'];
+    }
+    if ($entry['inspect'] === 'diverting') {
+        $counts['diverting']++;
     }
     if (in_array($b['state'], ['in_force', 'empty'], true)) {
         $counts['in_force']++;
@@ -133,6 +175,13 @@ foreach ($in['policies'] as $policy) {
         if (is_int(Rules::kbit($policy['upload']))) {
             $counts['uploads']++;
         }
+        if ($entry['inspect'] === 'on') {
+            $counts['inspected']++;
+        } elseif ($entry['inspect'] === 'pending') {
+            $counts['inspect_pending']++;
+        } elseif ($entry['inspect'] === 'ids_off' || $entry['inspect'] === 'ids_mode') {
+            $counts['inspect_waits']++;
+        }
     }
     foreach ($pipes[$policy['uuid']] ?? [] as $pipe) {
         if (in_array($pipe['state'], ['by_hand', 'off'], true)) {
@@ -149,6 +198,12 @@ $enabledZones = 0;
 foreach ($in['zones'] as $zone) {
     $enabledZones += $zone['enabled'] ? 1 : 0;
 }
+/* Suricata, read only where a policy asks for inspection: its process by name, as the rc script starts it */
+$running = null;
+if ($counts['inspected'] + $counts['inspect_waits'] + $counts['inspect_pending'] > 0) {
+    exec(escapeshellarg($pgrep) . ' -x suricata 2>/dev/null', $found, $code);
+    $running = $code === 0 ? true : ($code === 1 ? false : null);
+}
 $apply = json_file($state . '/apply.json');
 $cut = json_file($state . '/state.json');
 
@@ -160,6 +215,8 @@ echo json_encode([
     'xgs' => ['installed' => $installed, 'flow_tag' => $flowTag,
         'named' => $installed && $in['tag'] !== '' && $flowTag === $in['tag']],
     'zones' => $enabledZones,
+    'ids' => ['enabled' => $in['ids']['enabled'], 'mode' => $in['ids']['mode'], 'ready' => $ready,
+        'running' => $running],
     'pf' => $held !== null,
     'orphans' => $orphans,
     'counts' => $counts,

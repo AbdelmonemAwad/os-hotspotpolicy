@@ -20,7 +20,11 @@
  * past it; every pass and block for a mark alone; each pass's pipes as
  * shaper1 and shaper2 or as dnpipe (0, down), the tag only on a pass with a pipe, a pipe off or gone left out,
  * the labels and what changes them, a zone off, gone, without its rules or taken by another policy, a policy
- * whose destinations are all gone closed, the portal's logging settings followed, priority 1000 everywhere.
+ * whose destinations are all gone closed, the portal's logging settings followed, priority 1000 everywhere;
+ * and inspection (phase 2): Intrusion Detection read as its model holds it, each pass of an inspected policy
+ * handed to divert-to 8000 only while it is on in Divert mode - waiting, and why, otherwise, the rules as they
+ * were - the tag on an inspected pass with or without a pipe, the labels changed by inspection alone, no mark
+ * and no block diverted, nothing for a policy not in force.
  *
  *   php tools/test-rules.php
  */
@@ -473,6 +477,65 @@ same([array_keys($b['labels']), array_map(function ($r) { return [$r[1]['type'],
     ['match', '', '<__captiveportal_zone_3>'], ['match', '', '<__captiveportal_zone_3>'], ['pass', 'inet6', '<__captiveportal_zone_3>'],
     ['block', '', '<__captiveportal_zone_3>']]],
     'a second zone: its own table, an IPv6 network\'s pass IPv6 alone');
+
+/* --- inspection (phase 2) ------------------------------------------------------------------------------ */
+
+function inspected(array $ids, array $policy = [], array $general = [])
+{
+    return config(['OPNsense' => ['IDS' => ['general' => $ids], 'HotspotPolicy' => ['general' => $general,
+        'policies' => ['policy' => array_merge(['inspect' => '1'], $policy)]]]]);
+}
+
+$in = Rules::read(config());
+same([$in['ids'], $in['policies'][0]['inspect']], [['enabled' => false, 'mode' => 'pcap'], false],
+    'Intrusion Detection not in config.xml: off, pcap, as its model\'s defaults; a policy without the field not inspected');
+$divert = ['enabled' => '1', 'mode' => 'divert'];
+same([Rules::inspection(Rules::read(inspected($divert))), Rules::inspection(Rules::read(inspected(['enabled' => '0', 'mode' => 'divert']))),
+    Rules::inspection(Rules::read(inspected(['enabled' => '1', 'mode' => 'netmap']))),
+    Rules::inspection(Rules::read(inspected(['enabled' => '1', 'mode' => 'pcap'])))], [null, 'ids_off', 'ids_mode', 'ids_mode'],
+    'inspection ready only with Intrusion Detection on in Divert mode; off, or another mode, said');
+$on = Rules::build(Rules::read(inspected($divert)));
+$passes = array_merge(rules_of($on, 'pass', 'opt1'), rules_of($on, 'pass', 'opt2'));
+$by = function ($family) use ($passes) {
+    return array_values(array_unique(array_map(function ($r) { return $r[1]['divert-to'] ?? ''; },
+        array_filter($passes, function ($r) use ($family) { return $r[1]['ipprotocol'] === $family; }))));
+};
+same([count($passes), $by('inet'), $by('inet6'), $on['policies'][P1]['inspect']],
+    [count(array_merge(rules_of($built, 'pass', 'opt1'), rules_of($built, 'pass', 'opt2'))), ['8000'], [''], 'on'],
+    'inspected, Intrusion Detection in Divert mode: every IPv4 pass handed to divert-to 8000, no IPv6 pass, and said');
+same(array_values(array_filter(array_map(function ($r) { return $r[1]['type'] !== 'pass' && isset($r[1]['divert-to']) ?
+    $r[1]['label'] : null; }, $on['rules']))), [], 'no mark and no block diverted: the firewall itself and the zone\'s segment never');
+$v6 = array_values(array_filter(array_merge(rules_of($on, 'pass', 'opt1'), rules_of($on, 'pass', 'opt2')), function ($r) {
+    return $r[1]['ipprotocol'] === 'inet6';
+}));
+$kept = array_values(array_intersect($on['labels'][0], $built['labels'][0]));
+$v6labels = array_values(array_unique(array_map(function ($r) { return $r[1]['label']; }, $v6)));
+sort($kept);
+sort($v6labels);
+same([count($v6) > 0, $kept === $v6labels, count($on['labels'][0]) === count($built['labels'][0]),
+    substr(rules_of($on, 'pass', 'opt1')[0][1]['descr'], -11), substr($v6[0][1]['descr'], -11) === ', inspected'],
+    [true, true, true, ', inspected', false],
+    'inspection on: each IPv4 pass a new label, so Apply cuts what the old rules made, said in its description; IPv6 passes as they were');
+foreach (['ids_off' => ['enabled' => '0', 'mode' => 'divert'], 'ids_mode' => ['enabled' => '1', 'mode' => 'netmap']] as $why => $ids) {
+    $wait = Rules::build(Rules::read(inspected($ids)));
+    same([$wait['policies'][P1]['inspect'], $wait['rules'] === $built['rules'], $wait['labels'] === $built['labels']],
+        [$why, true, true], 'inspection asked, ' . $why . ': nothing diverted - the rules and labels as without it, and why said');
+}
+$free = Rules::build(Rules::read(inspected($divert, ['download' => '', 'upload' => ''])));
+$p = rules_of($free, 'pass', 'opt1')[0][1];
+same([isset($p['shaper1']), isset($p['dn']), $p['tag'] ?? null, $p['divert-to'] ?? null], [false, false, '"hotspot_limit"', '8000'],
+    'inspected without a limit: the tag set all the same, so XGS: Settings keeps the connection with the host for Suricata');
+$bare = Rules::build(Rules::read(inspected($divert, [], ['tag' => ''])));
+$p = rules_of($bare, 'pass', 'opt1')[0][1];
+same([isset($p['tag']), $p['divert-to'] ?? null], [false, '8000'], 'inspected, no tag set: diverted, no tag');
+$asked = Rules::build(Rules::read(config(['OPNsense' => ['IDS' => ['general' => $divert]]])));
+same([$asked['policies'][P1]['inspect'], $asked['rules'] === $built['rules']], [null, true],
+    'a policy that does not ask for inspection: nothing diverted while Suricata is in Divert mode');
+foreach ([['plugin_off', ['general' => ['enabled' => '0']]], ['off', ['policies' => ['policy' => ['enabled' => '0']]]]] as $case) {
+    $b = Rules::build(Rules::read(array_replace_recursive(inspected($divert), ['OPNsense' => ['HotspotPolicy' => $case[1]]])));
+    same([$b['policies'][P1]['state'], $b['policies'][P1]['inspect'], $b['rules']], [$case[0], null, []],
+        'inspection asked, the policy not in force (' . $case[0] . '): nothing, and no inspection said');
+}
 
 echo $failed ? "$failed of $checks checks failed\n" : "$checks checks passed\n";
 exit($failed ? 1 : 0);

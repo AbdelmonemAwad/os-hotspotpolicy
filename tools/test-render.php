@@ -20,7 +20,8 @@
  * among the names it can be; the block quick for what is still marked past the firewall; the upload pipe on
  * the way out, a floating match rule per family received-on the zone's interface for the plugin's tag,
  * dnpipe up; the labels; an alias written as its macro and an interface's network as pf's dynamic network;
- * and no rule commented out.
+ * an inspected IPv4 pass with divert-to 8000 after its download pipe and the tag, its IPv6 pass without it,
+ * one without a limit tagged too; and no rule commented out.
  *
  *   OPNSENSE_TREE=/usr/local php tools/test-render.php
  */
@@ -134,17 +135,20 @@ namespace {
         return $out;
     }
 
-    $config = function ($destinations, $download, $upload, $tag = 'hotspot_limit') use ($z, $rows, $record) {
+    $config = function ($destinations, $download, $upload, $tag = 'hotspot_limit', $inspect = false) use ($z, $rows, $record) {
         return [
             'interfaces' => ['lan' => ['if' => 'igb1'], 'opt1' => ['if' => 'igb2']],
             'OPNsense' => [
                 'HotspotPolicy' => ['general' => ['enabled' => '1', 'tag' => $tag], 'policies' => ['policy' => [
                     '@attributes' => ['uuid' => 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'], 'enabled' => '1', 'zone' => $z,
-                    'destinations' => $destinations, 'download' => $download, 'upload' => $upload, 'pipes' => implode(',', $record)]]],
+                    'destinations' => $destinations, 'download' => $download, 'upload' => $upload, 'pipes' => implode(',', $record),
+                    'inspect' => $inspect ? '1' : '0']]],
                 'captiveportal' => ['zones' => ['zone' => ['@attributes' => ['uuid' => $z], 'enabled' => '1', 'zoneid' => '0',
                     'interfaces' => 'opt1', 'disableRules' => '0', 'description' => 'Guests']]],
                 'Firewall' => ['Alias' => ['aliases' => ['alias' => ['name' => 'servers', 'type' => 'host']]]],
                 'TrafficShaper' => ['pipes' => ['pipe' => $rows]],
+                // Intrusion Detection on in Divert mode, for an inspected policy
+                'IDS' => ['general' => ['enabled' => $inspect ? '1' : '0', 'mode' => 'divert']],
             ],
         ];
     };
@@ -203,6 +207,16 @@ namespace {
     $free = render($config('any', '', ''));
     check(strpos($free[7] ?? '', 'dnpipe') === false && strpos($free[7] ?? '', ' tag ') === false,
         'no limit: no pipe, no tag - ' . ($free[7] ?? ''));
+    $inspected = render($config('any', '20', '5', 'hotspot_limit', true));
+    check(count($inspected) === 11 && strpos($inspected[7], ' keep state tag "hotspot_limit" tagged hsp_0_past dnpipe (0, 10000) ' .
+        'divert-to 8000 label "hsp-0-') !== false && strpos($inspected[8], 'pass in log quick on igb2 inet6 ') === 0 &&
+        strpos($inspected[8], 'divert-to') === false && strpos($inspected[8], ' tag "hotspot_limit" ') !== false,
+        'inspected: the IPv4 pass handed to Suricata\'s divert port after its download pipe, its tag kept; the IPv6 pass not diverted - ' .
+        ($inspected[7] ?? '') . ' / ' . ($inspected[8] ?? ''));
+    $looked = render($config('198.51.100.0/25', '', '', 'hotspot_limit', true));
+    check(strpos($looked[8] ?? '', ' keep state tag "hotspot_limit" tagged ') !== false && strpos($looked[8] ?? '', 'divert-to 8000 label') !==
+        false && strpos($looked[8] ?? '', 'dnpipe') === false && !preg_grep('/^(match|block) .*divert-to/', $looked),
+        'inspected without a limit: divert-to and the tag, no pipe; no mark and no block diverted - ' . ($looked[8] ?? ''));
 
     echo $failed ? "$failed of $checks checks failed\n" : "$checks checks passed\n";
     exit($failed ? 1 : 0);

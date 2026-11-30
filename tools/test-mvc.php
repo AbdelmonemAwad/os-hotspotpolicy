@@ -296,7 +296,7 @@ namespace {
     $settings = new SettingsController();
     $settings->model->rows = [UUID => 'down4=' . UUID . ':0123456789abcdef'];
     check($settings->searchPoliciesAction() === ['search', 'policies.policy', ['enabled', 'zone', 'destinations', 'download',
-        'upload', 'description'], 'zone'], 'the grid: the policies\' fields, sorted by zone');
+        'upload', 'inspect', 'description'], 'zone'], 'the grid: the policies\' fields, inspection among them, sorted by zone');
     check($settings->getPolicyAction('u1') === ['get', 'policy', 'policies.policy', 'u1'] &&
         $settings->delPolicyAction('u1') === ['del', 'policies.policy', 'u1'] &&
         $settings->togglePolicyAction('u1', '0') === ['toggle', 'policies.policy', 'u1', '0'],

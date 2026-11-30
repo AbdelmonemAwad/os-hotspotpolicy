@@ -9,7 +9,8 @@
  * there, as the portal's own rules (captiveportal.inc) and os-blocklists' are registered. Which rules, in
  * which order and why, is library OPNsense\HotspotPolicy\Rules: for each zone with a policy, at priority
  * 1000 - after the portal's own rules and before every rule of the owner's - the destinations its
- * logged-in clients may reach past this firewall, at their limits per client, and a block of the rest.
+ * logged-in clients may reach past this firewall, at their limits per client, handed to Suricata where
+ * the policy asks for inspection and Intrusion Detection is on in Divert mode, and a block of the rest.
  * The firewall itself and the zone's own segment are never decided by a policy: what the zone's clients
  * send to the firewall's addresses, and to their segment's multicast, broadcast and link-local ones, stays
  * with the rules that decide it without the plugin.

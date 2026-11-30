@@ -39,7 +39,8 @@ class SettingsController extends ApiMutableModelControllerBase
 
     public function searchPoliciesAction()
     {
-        return $this->searchBase('policies.policy', ['enabled', 'zone', 'destinations', 'download', 'upload', 'description'],
+        return $this->searchBase('policies.policy', ['enabled', 'zone', 'destinations', 'download', 'upload', 'inspect',
+            'description'],
             'zone');
     }
 
