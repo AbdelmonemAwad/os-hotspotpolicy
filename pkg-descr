@@ -12,8 +12,9 @@ Apply cuts the connections a changed policy no longer allows. Where
 os-xgs-npu is installed, the rules that carry a limit set a tag that
 XGS: Settings, Never offloaded by a rule's tag, can name, which keeps
 those connections with the host, and connections are cut on the
-coprocessor first. Not measured with this plugin on an appliance yet;
-upload limits are not measured yet through its ports. Off by default.
+coprocessor first. Tested on two XGS appliances on 2026-11-22; through
+one's ports the limits kept to their pipes with the tag named. Off by
+default.
 
 Plugin Changelog
 ================

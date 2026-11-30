@@ -18,10 +18,11 @@
 One policy for each captive portal zone, set on one page: the destinations its logged-in clients may reach past this firewall, and how fast each of them may download and upload.
 
 > **Written, not released (2026-11-20).** The first part is here: each zone's allowed destinations and
-> its limits per client. Inspection is a later part. Off by default. It has not run on an appliance
-> yet: what was run is under [What is tested](#what-is-tested), and **upload limits are not measured
-> yet through an XGS appliance's ports** - an upload through such a limit stopped after its first second
-> until the limit was moved to the upload's way out of this firewall ([below](#not-yet-and-why)).
+> its limits per client. Inspection is a later part. Off by default. Its lab ran on the second XGS 3300
+> and the XGS 136 on 2026-11-22: what ran there, with its figures, is under [What is tested](#what-is-tested),
+> and what has not run yet under [Not yet, and why](#not-yet-and-why). Through an XGS appliance's ports
+> the limits kept to their pipes with the plugin's tag named in XGS: Settings, measured on the second
+> XGS 3300 ([below](#on-an-xgs-appliance)).
 
 <p align="center"><b>Contents:</b> <a href="#what-it-does">What it does</a> &middot; <a href="#on-an-xgs-appliance">On an XGS appliance</a> &middot; <a href="#what-it-does-not-do">What it does not do</a> &middot; <a href="#not-yet-and-why">Not yet, and why</a> &middot; <a href="#what-is-tested">What is tested</a> &middot; <a href="#installation">Installation</a> &middot; <a href="#updates">Updates</a> &middot; <a href="#where-it-fits">Where it fits</a> &middot; <a href="#licence">Licence</a></p>
 
@@ -38,8 +39,8 @@ one page, off by default. A policy per zone of Services: Captive Portal:
 - **how fast** - a download and an upload limit per client, in Mbit/s with up to three decimals, from
   0.1 to 4000 (dummynet's bandwidth is 32 bits of bit/s); empty is no limit. Each client's address is a
   queue of its own. The download is limited on the pass, the upload on its way out of this firewall.
-  Upload limits are not measured yet through an XGS appliance's ports, and nothing of the plugin's own
-  limits is measured through them yet (below);
+  Through an XGS appliance's ports they keep to their pipes only with the plugin's tag named in XGS:
+  Settings ([below](#on-an-xgs-appliance));
 - **the firewall itself and the zone's own segment are never decided by a policy.** What a zone's clients
   reach on the firewall - its web GUI, SSH, DNS, the portal's own pages - and what they send to their own
   segment's multicast, broadcast and link-local addresses (mDNS, SSDP, IGMP, which an mDNS repeater, a UDP
@@ -135,11 +136,18 @@ stalled. The plugin never changes XGS: Settings itself; its page says, in a fift
 the tag is named there. Without os-xgs-npu pf alone carries the traffic, and the page says so. A pass
 without a limit sets no tag: those connections go to hardware as any other.
 
+With this plugin's own rules the second XGS 3300 (2026-11-22) measured the same through its ports - the
+test PC a logged-in client of a click-through zone on one front port, a virtual machine behind another the
+far end, the sender capped at 300 Mbit/s: with the tag not named, **300 Mbit/s through a 20 Mbit/s download
+limit**, the connection in hardware by its tenth second; with the tag named, **19.4 of 20 Mbit/s down and
+9.70 of 10 up** over 15 s, and no flow of either in hardware.
+
 With os-xgs-npu, Apply's cut drops the connections on the coprocessor first, by os-xgs-npu's own `hwdrop.py`
-(5 s for it in a thread of its own, after which the pf cut goes on), and hands them back to the host after
-the pf states are killed, so pf decides their frames again. And every Apply reloads the filter, at which
-os-xgs-npu takes every connection out of the coprocessor (its hook, `xgs.inc`); each goes back to it as it
-carries traffic.
+(5 s for it in a thread of its own, after which the pf cut goes on), and hands them back to the host after the
+pf states are killed, so pf decides their frames again - on the second XGS 3300 a 300 Mbit/s connection in
+hardware was dropped and released, and fell to 0 within a second of Apply. And every Apply reloads the filter,
+at which os-xgs-npu takes every connection out of the coprocessor (its hook, `xgs.inc`); each goes back to it
+as it carries traffic.
 
 ## What it does not do
 
@@ -157,31 +165,96 @@ carries traffic.
 
 ## Not yet, and why
 
-- **Upload limits are not measured yet through an XGS appliance's ports.** In phase 0's lab on the second
-  XGS 3300 the upload through its 10 Mbit/s pipe on the host's path stopped after its first second - 0.0
-  Mbit/s over 30 s, with the tag and with the coprocessor's flow maker off alike - while the download kept
+- **The upload that stalled in phase 0** - found and fixed, kept here for its cause. In phase 0's lab on the
+  second XGS 3300 the upload through its 10 Mbit/s pipe on the host's path stopped after its first second -
+  0.0 Mbit/s over 30 s, with the tag and with the coprocessor's flow maker off alike - while the download kept
   to its pipe. The cause was found on the XGS 136 (OPNsense 26.7.9_1, 2026-11-22), between two hosts behind
-  it, with no coprocessor in the path: the upload, piped where it came in, stopped after its first 130 kB,
-  and pf's debug log named the state of its way out, whose window had seen none of the upload's data,
-  refusing the far end's acknowledgements (`BAD state`, the `state-mismatch` counter). With the upload pipe
-  on the way out, as now, the same 10 Mbit/s upload ran at 9.65 Mbit/s for 20 s, and over IPv6 at 9.5; the
-  download at 19.3 of 20 Mbit/s, over IPv6 19.0. With outbound NAT on the far interface the same rule,
-  written by hand, kept the upload at 9.65. A download and an upload of one client at once share its upload
-  pipe - the download's acknowledgements wait in it behind the upload - and ran at about 13 and 8.5
-  Mbit/s. Through an appliance's ports, with os-xgs-npu's tag, the lab measures it again before an upload
-  limit is said to hold there.
-- **Nothing of this plugin has run on an appliance yet**: its own rules, pipes, cut and page - the lab's
-  points. Phase 0's figures above are its lab's, with its own rule.
-- **The XGS 136** - phase 0's steps on it (B0-B2) have not run.
-- **IPv6 limits, many clients behind one pipe** - not measured.
+  it, with no coprocessor in the path: the upload, piped where it came in, stopped after its first 130 kB, and
+  pf's debug log named the state of its way out, whose window had seen none of the upload's data, refusing the
+  far end's acknowledgements (`BAD state`, the `state-mismatch` counter). With the upload pipe on the way out,
+  as now, the same 10 Mbit/s upload ran at 9.65 Mbit/s for 20 s, and over IPv6 at 9.5; the download at 19.3 of
+  20 Mbit/s, over IPv6 19.0. With outbound NAT on the far interface the same rule, written by hand, kept the
+  upload at 9.65. A download and an upload of one client at once share its upload pipe - the download's
+  acknowledgements wait in it behind the upload - and ran at about 13 and 8.5 Mbit/s. Through the second XGS
+  3300's ports, with the tag named, the upload now keeps to 9.70 of 10 Mbit/s ([above](#on-an-xgs-appliance)).
+- **Through the XGS 136's ports** - the coprocessor's path there, with the tag not named and named, and the
+  limits through its front ports (phase 0's steps B0-B2 with them): not run. Their far end is the second
+  XGS 3300 on the link between the two appliances, and the test PC needs a temporary route to that link
+  through the XGS 136, which has not been made. Everything on the XGS 136 ran on its host's path.
+- **The XGS 136 again, after the cut's fix** - the fix that keeps Apply's zone-wide cut to connections made
+  on the zone's own interfaces came from the second XGS 3300's lab, after the XGS 136 had run the cut; and
+  filter and shaper reloads under a policy ran on the second XGS 3300 only. Their run on the XGS 136 is
+  ready, and waits for it: it did not answer over its management link on 2026-11-30.
+- **A plain OPNsense** - not run: the lab's virtual machines are started from an elevated window on the
+  test PC, which this lab has not had.
+- **Many clients behind one pipe** - not measured.
 - **os-xgs-npu keeping a pf rule with a pipe with the host by itself** - phase 0's other way (`flow_exclude`
   does that today for the Traffic Shaper's own ipfw rules only, not for a pf rule's `dnpipe`): a change of
   os-xgs-npu's, with its own pull request; until then the tag.
 
 ## What is tested
 
-On 2026-11-20, from this branch, away from an appliance - the checks, run under Python 3.14, PHP 8.5 and
-node 24:
+**On the second XGS 3300** (OPNsense 26.7.9_1, os-xgs-npu installed), 2026-11-22, from the branch that adds
+inspection on top of this part, inspection off for these points, installed as an owner installs it - the tree
+piped by `git archive` to the appliance, then `install/install.sh` - before the cut's fix and again after it.
+Two portal zones on lab interfaces, one with vouchers and one click-through, their clients and the far end in
+vnet jails on the appliance for the host's path; for the coprocessor's path a third zone on a front port, the
+test PC its logged-in client and a virtual machine behind another port the far end, the sender on that path
+capped at 300 Mbit/s:
+
+- **the install** - off, config.xml unchanged, no package added;
+- **the rules as pfctl loaded them** - four pipes made (20, 20, 10 and 10 Mbit/s in dummynet), the marks, the
+  pass with `dnpipe (0, 10000)` and the tag, the block, the upload's `match out ... dnpipe 10002`; no
+  `rules.error`;
+- **the destinations** - each zone's client reached its own policy's destination and timed out to the
+  other's; a client never logged in reached nothing past the firewall; the firewall's own DNS and web GUI
+  answered a zone's client as with the plugin off; its multicast and broadcast (224.0.0.251,
+  239.255.255.250, 255.255.255.255, its subnet's broadcast) never counted by the plugin's pass or block;
+- **the limits on the host's path** - **19.30 of 20 Mbit/s down, 9.65 of 10 up** over 15 s; a zone without
+  limits 1,334 Mbit/s; IPv6 19.04 down (once 14-18, once stalled at its second second) and 9.53 up, twice -
+  the client's IPv6 address put into the zone's table by hand, as the portal had not learned it; one
+  client's download and upload at once 12-17 and 7.7-9.5;
+- **the cut** - a TCP and a UDP stream had no second with data after Apply once their destination changed
+  or was taken off. The zone-wide cut also took a connection of the test PC's on another interface, whose
+  address an old portal session had left in the zone's table: fixed, so that the cut takes only connections
+  made on the zone's own interfaces, and run again - the zone's stream cut, the test PC's connections kept;
+- **a limit changed** from 20 to 5 Mbit/s under a running download: 4.6-4.97 Mbit/s within seconds, not cut;
+- **the rest of Apply** - a second policy for a zone refused; *Disable firewall rules* on the zone: none of
+  its rules, back once cleared; the plugin off under a stream: no rule, its pipes out of the model and of
+  dummynet, the stream cut, and back once on; a pipe changed by hand on Firewall: Shaper kept (28.96 Mbit/s),
+  left while its policy was off, then taken back: 19.3 again; an alias as a destination, then renamed: the
+  zone closed, the page's note saying why; an allowed address of the zone under its policy; the tag `limit`,
+  a pfctl keyword, loaded;
+- **filter and shaper reloads** - a 60 s download across two filter reloads and a shaper reload: the rules
+  back after each, no second at 0; after the first reload 14-18.5 Mbit/s instead of 19.3, not explained;
+- **the self-update's check** - no signed release yet, said so, nothing changed;
+- **through the ports** - the figures [above](#on-an-xgs-appliance): the escape with the tag not named, the
+  limits with it named, the cut of a connection in hardware;
+- **the removal** under a running stream: no rule, pipe, section or file left, the stream cut, no
+  package taken away, XGS: Settings' tag left as named, as described.
+
+**On the XGS 136** (OPNsense 26.7.9_1, os-xgs-npu installed), 2026-11-22, from the branch that adds inspection
+on top of this part, inspection off for these points, installed the same way, before the cut's fix: one zone
+on LAN with vouchers, one on a lab interface click-through, their clients and the far end in vnet jails on the
+appliance - the host's path only:
+
+- **the install** - off, no package added;
+- **the rules** in their order, four pipes, no `rules.error`; each zone's client its own policy's destination
+  only, a client never logged in nothing; the firewall's web GUI reached by both zones; multicast and
+  broadcast never counted by the plugin's rules;
+- **the limits** - the download at **19.3 of 20 Mbit/s** over 20 s. The upload stalled after its first 130
+  kB: its cause found in pf and fixed here ([below](#not-yet-and-why)), then **9.65 of 10 Mbit/s** over 20 s,
+  and 9.65 with outbound NAT on the far interface; IPv6 19.0 down and 9.5 up; one client's download and
+  upload at once about 13 and 8.5;
+- **the cut** - a download had no second with data from a second after Apply, a 5 Mbit/s UDP stream none from
+  two seconds after it, and no state of it was left; a limit from 20 to 5 Mbit/s rewritten in place, not cut
+  (about 4.8); a second policy refused; *Disable firewall rules*; the plugin off under a stream; the fixed tree
+  installed over the old one: applied again, no connection left under the old label;
+- **the removal** with two policies in force and a stream running: nothing of the plugin's left, the
+  stream cut, no package taken away.
+
+**Away from an appliance**, from this branch, on 2026-11-20 and again at its tip on 2026-11-29 - the
+checks, run under Python 3.14, PHP 8.5 and node 24:
 
 - **the rules and the pipes** - `tools/test-rules.php`, 91 checks: config.xml read as OPNsense hands it over,
   one row or many or none, the firewall's own addresses among it; a limit's bounds; each kind of destination
@@ -242,15 +315,16 @@ node 24:
   removal's order while the scripts are there, nothing done in an upgrade, every configd action asked for
   there;
 - **the self-update** - `tools/test-self-update.py`, 45 checks, as os-blocklists has it;
-- **the strings** - `tools/check-strings.py`: each of the 94 strings the GUI shows is in `source.json`; 23
-  have their Arabic in opnsense-arabic already, the other 71 wait for it there;
+- **the strings** - `tools/check-strings.py`: each of the 94 strings the GUI shows is in `source.json`; 25
+  have their Arabic in opnsense-arabic already, the other 69 come with its pull request for this part;
 - **the rest** - every installed file removed by the uninstaller (`tools/check-uninstall.sh`), `php -l`,
   `py_compile` and pyflakes, `sh -n`, XML and JSON, nothing private, no Arabic in the code, the copyright
   line; and, by hand, the page kit (kit).
 
-Not tested: anything on an appliance or a plain OPNsense (above); OPNsense's models themselves - the tests
-give stand-ins of them; pfctl itself - the rules are checked as OPNsense writes them, but no check loads
-them into pfctl, which the lab does.
+Not tested: a plain OPNsense, the XGS 136's ports, and the XGS 136 after the cut's fix (above); in the checks,
+OPNsense's models themselves - the tests give stand-ins of them - and pfctl itself: the rules are checked as
+OPNsense writes them, and pfctl loaded them in the lab on both appliances; the page's look, which is seen,
+not checked.
 
 ## Installation
 
