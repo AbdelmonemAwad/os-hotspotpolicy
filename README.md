@@ -239,7 +239,7 @@ as it carries traffic.
 - **A plain OPNsense** - not run: the lab's virtual machines are started from an elevated window on the
   test PC, which this lab has not had.
 - **IPv6 inspection** - the plugin does not divert an IPv6 pass yet. Both appliances measured it by hand on
-  2026-11-22: with `divert-to 8000` put on an inspected zone's IPv6 pass, the IPv6 download passed at 19.0
+  2026-11-22, and the XGS 136 again on 2026-11-30: with `divert-to 8000` put on an inspected zone's IPv6 pass, the IPv6 download passed at 19.0
   Mbit/s and Suricata raised 7 alerts on it. Diverting it from the plugin's own rules is a later change.
 - **Inspection through the XGS 136's ports** - with the tag not named and named: not run, for the same
   route as above.
@@ -324,12 +324,11 @@ and the far end in vnet jails on the appliance - the host's path only:
 - **the removal** with two policies in force, inspection on and a stream running: nothing of the plugin's
   left, the stream cut, no package taken away, Intrusion Detection's settings as they were.
 
-**On the XGS 136 again** (OPNsense 26.7.9_1, os-xgs-npu installed), 2026-11-30, after the cut's fix, from the
-branch that adds inspection on top of this part, at its tip of the time (the code the second XGS 3300 ran
-after the fix; this part's code as it is here but for `self-update.py` and its test, changed after the run),
-inspection off for these points but the removal: the earlier install taken away with its own `uninstall.sh`
-first - nothing of it left, no package taken away - then this one installed the same way, off, config.xml
-unchanged; the same two zones and jails, the host's path only:
+**On the XGS 136 again** (OPNsense 26.7.9_1, os-xgs-npu installed), 2026-11-30, after the cut's fix, from this
+branch, at its tip of the time (the code the second XGS 3300 ran after the fix; this tip's but for
+`self-update.py` and its test, changed after the run): the earlier install taken away with its own
+`uninstall.sh` first - nothing of it left, no package taken away - then this one installed the same way, off,
+config.xml unchanged; the same two zones and jails, the host's path only:
 
 - **the rules** - the plugin's 21 in their order, four pipes (20, 20, 10 and 10 Mbit/s), no `rules.error`;
   each zone's client its own policy's destination only; **19.3 of 20 Mbit/s down and 9.65 of 10 up**;
@@ -349,8 +348,18 @@ unchanged; the same two zones and jails, the host's path only:
   back once cleared; the plugin off under a stream: no rule or pipe, the stream cut, and on again 19.3;
 - **the same tree installed over itself** with both policies in force and a download running: still in force,
   config.xml unchanged, the connection kept under its label, nothing cut, no second at 0;
-- **the removal** with two policies in force, one inspected, and a stream running: no rule, pipe, section or
-  file left, the stream cut, no package taken away.
+- **inspection** - Intrusion Detection off: the policy in force without inspection, its note saying why, no
+  `divert-to`; on in Divert mode: no `divert-to` before an Apply here, then the IPv4 pass alone with
+  `divert-to 8000`, the stream opened before cut, Suricata not restarted (the same pid); a limit and
+  inspection on one pass: 19.3 down and 9.65 up, 16 alerts each way; Suricata stopped: the zone's client
+  reached nothing past the firewall and still the firewall's web GUI, the other zone still did, and again once
+  started; a zone without inspection: 1,413-1,472 Mbit/s, 0 alerts; inspection off: no `divert-to` left, the
+  stream cut once, the next Apply cut nothing; Intrusion Detection turned off, then to netmap, after an Apply
+  here: the `divert-to` still in pf and the zone's client cut off past the firewall until an Apply here; IPv6
+  as built: no `divert-to`, 19.0 Mbit/s, 0 alerts, and with `divert-to 8000` put on its pass by hand 19.0
+  Mbit/s and 7 alerts;
+- **the removal** with two policies in force, inspection on and a stream running: no rule, `divert-to`, pipe,
+  section or file left, the stream cut, no package taken away, Intrusion Detection's settings as they were.
 
 **Away from an appliance**, from this branch, on 2026-11-22 and again at its tip on 2026-11-30 - the
 checks, run under Python 3.14, PHP 8.5 and node 24 (phase 1's first on 2026-11-20):
