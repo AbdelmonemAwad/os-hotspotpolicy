@@ -1,0 +1,87 @@
+<!--
+    SPDX-License-Identifier: BSD-2-Clause
+    Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+-->
+<model>
+    <mount>//OPNsense/HotspotPolicy</mount>
+    <version>1.0.0</version>
+    <description>Hotspot Policy</description>
+    <items>
+        <!--
+            library OPNsense\HotspotPolicy\Rules reads these straight out of config.xml by element name - for
+            the firewall hook, Apply and the page's status - so the names are not free.
+        -->
+        <general>
+            <!-- Off by default: it decides where a zone's clients go and how fast, so nothing is registered and
+                 no pipe is made until it is turned on. -->
+            <enabled type="BooleanField">
+                <Required>Y</Required>
+                <Default>0</Default>
+            </enabled>
+            <!-- The pf tag a pass with a pipe sets (settled point nq4a), for XGS: Settings, Never offloaded by a
+                 rule's tag, which keeps with the host every connection that carries it; empty, none. A letter
+                 first, then what XGS: Settings' tag takes; library Rules writes it quoted, so a word that is
+                 one of pfctl's keywords (limit, queue, state...) is a name like any other. -->
+            <tag type="TextField">
+                <Required>N</Required>
+                <Default>hotspot_limit</Default>
+                <Mask>/^([A-Za-z][A-Za-z0-9_.-]{0,62})?$/</Mask>
+                <ValidationMessage>A tag name: a letter, then letters, digits, "_", "-" and ".", up to 63 in all; or empty for none.</ValidationMessage>
+            </tag>
+        </general>
+        <!-- One policy per captive portal zone (top-11): where its logged-in clients may go past this firewall,
+             and how fast each of them may download and upload. -->
+        <policies>
+            <policy type="ArrayField">
+                <enabled type="BooleanField">
+                    <Required>Y</Required>
+                    <Default>1</Default>
+                </enabled>
+                <zone type="ModelRelationField">
+                    <Model>
+                        <zones>
+                            <source>OPNsense.CaptivePortal.CaptivePortal</source>
+                            <items>zones.zone</items>
+                            <display>description</display>
+                        </zones>
+                    </Model>
+                    <Required>Y</Required>
+                    <ValidationMessage>Choose a zone of Services: Captive Portal.</ValidationMessage>
+                </zone>
+                <!-- any, addresses, networks, interfaces' networks (lan, opt1) and aliases; HotspotPolicy.php
+                     checks each through library Rules, as the hook reads them. Parentheses only so that
+                     "(self)" is told why it is refused. -->
+                <destinations type="CSVListField">
+                    <Required>Y</Required>
+                    <Mask>/^[0-9A-Za-z_.:\/()]{1,64}$/</Mask>
+                    <MaskPerItem>Y</MaskPerItem>
+                    <ValidationMessage>Addresses, networks, interfaces' networks, aliases, or any.</ValidationMessage>
+                </destinations>
+                <!-- Mbit/s per client, with up to three decimals; empty: no limit. Its range is library Rules'. -->
+                <download type="TextField">
+                    <Required>N</Required>
+                    <Mask>/^([0-9]{1,4}(\.[0-9]{1,3})?)?$/</Mask>
+                    <ValidationMessage>Mbit/s per client, from 0.1 to 4000, or empty for no limit.</ValidationMessage>
+                </download>
+                <upload type="TextField">
+                    <Required>N</Required>
+                    <Mask>/^([0-9]{1,4}(\.[0-9]{1,3})?)?$/</Mask>
+                    <ValidationMessage>Mbit/s per client, from 0.1 to 4000, or empty for no limit.</ValidationMessage>
+                </upload>
+                <description type="DescriptionField">
+                    <Required>N</Required>
+                </description>
+                <!--
+                    Not a setting: the pipes Apply made in the Traffic Shaper's model for this policy and the
+                    fingerprint of each as it wrote it, "slot=uuid:hash" entries (library Rules::record()).
+                    Written by scripts/hotspotpolicy/apply.php alone and on no form; the API keeps a save from
+                    changing it.
+                -->
+                <pipes type="TextField">
+                    <Required>N</Required>
+                    <Mask>/^[0-9A-Za-z=:,-]{0,400}$/</Mask>
+                </pipes>
+            </policy>
+        </policies>
+    </items>
+</model>

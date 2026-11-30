@@ -1,0 +1,14 @@
+<!--
+    SPDX-License-Identifier: BSD-2-Clause
+    Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+-->
+<acl>
+    <page-services-hotspotpolicy>
+        <name>Services: Captive Portal: Zone Policy</name>
+        <description>Allow access to each captive portal zone's policy: the destinations its clients may reach past this firewall, their limits per client, and Apply</description>
+        <patterns>
+            <pattern>ui/hotspotpolicy/*</pattern>
+            <pattern>api/hotspotpolicy/*</pattern>
+        </patterns>
+    </page-services-hotspotpolicy>
+</acl>

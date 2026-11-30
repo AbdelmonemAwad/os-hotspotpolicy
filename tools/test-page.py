@@ -1,0 +1,305 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+"""The page (src/opnsense/mvc/app/views/OPNsense/HotspotPolicy/index.volt): its script run under node, with
+each lang._() given its English as Volt gives it - escaped - and stand-ins for jQuery, OPNsense's UIBootgrid,
+ajaxGet, ajaxCall, mapDataToFormUI, saveFormToEndpoint and BootstrapDialog; and its markup read for what the
+script asks of it - os-quota's harness.
+
+What is checked: the cards for a status that cannot be read, the plugin off, policies in force with their
+clients, pipes changed by hand and the last Apply, failed or not; the fifth card where os-xgs-npu is
+installed and a policy has a limit - the tag named in XGS: Settings or not, with phase 0's figure; each quiet
+line shown when it should be and only then - off, without os-xgs-npu, the tag named or not or none, the upload
+limits not measured, changes not applied, pipes by hand, pipes no policy needs, pf's rules unread - and the tag
+written into its line as text; the grid's formatters - the destinations and those left out, escaped, each
+limit, each state with the clients, what is not applied and the pipes changed by hand; taking a policy's pipes
+back, asked first, then the API with the row's id, what it did said, the page read again; Apply from each tab,
+with what was cut; every formatter the grid's columns name defined, every element the script looks for by id
+on the page; and that nothing on the page says an upload limit holds, nor any string the GUI shows that a
+limit or a pipe holds - the lines without os-xgs-npu and with the tag named saying it is not measured yet.
+
+    python3 tools/test-page.py"""
+import html
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PAGE = os.path.join(ROOT, 'src', 'opnsense', 'mvc', 'app', 'views', 'OPNsense', 'HotspotPolicy', 'index.volt')
+
+failures = 0
+checks = 0
+
+
+def check(name, got, want):
+    global failures, checks
+    checks += 1
+    ok = got == want
+    failures += 0 if ok else 1
+    print('%s %s%s' % ('ok  ' if ok else 'FAIL', name, '' if ok else ' - got %r, want %r' % (got, want)))
+
+
+TEXT = open(PAGE, encoding='utf-8').read()
+
+
+def volt(text):
+    """Each {{ lang._('...') }} as Volt hands it to the page: the English, escaped."""
+    def one(m):
+        raw = m.group(1).replace("\\'", "'").replace('\\\\', '\\')
+        return html.escape(raw, quote=True).replace('&#x27;', '&#039;')
+    return re.sub(r"\{\{\s*lang\._\('((?:[^'\\]|\\.)*)'\)\s*\}\}", one, text)
+
+
+SCRIPT = volt(TEXT.split('<script>', 1)[1].split('</script>', 1)[0])
+MARKUP = TEXT.split('</script>', 1)[1]
+
+STUBS = r'''
+const ready = [], grids = {}, elements = {}, calls = [], dialogs = [];
+let answers = {};
+function decode(h) {
+    return String(h).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#039;/g, "'")
+        .replace(/&amp;/g, '&');
+}
+function encode(t) {
+    return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function El(tag, cls) { this.tag = tag; this.cls = cls || ''; this.kids = []; this.txt = ''; this.shown = undefined;
+    this.attrs = {}; this.dataset = {}; }
+El.prototype.addClass = function (c) { this.cls = (this.cls + ' ' + c).trim(); return this; };
+El.prototype.removeClass = function () { return this; };
+El.prototype.append = function (e) { this.kids.push(e); return this; };
+El.prototype.text = function (t) { if (t === undefined) { return this.txt; } this.txt = String(t); return this; };
+El.prototype.html = function (h) { if (h === undefined) { return this.tag === 'div' ? encode(this.txt) : this.txt; }
+    this.txt = this.tag === 'textarea' ? decode(h) : String(h); return this; };
+El.prototype.empty = function () { this.kids = []; return this; };
+El.prototype.toggle = function (b) { this.shown = !!b; return this; };
+El.prototype.show = function () { this.shown = true; return this; };
+El.prototype.attr = function (k, v) { if (v === undefined) { return this.attrs[k]; } this.attrs[k] = v; return this; };
+El.prototype.prop = function () { return this; };
+El.prototype.click = function (fn) { this.onclick = fn; return this; };
+El.prototype.on = function () { return this; };
+El.prototype.tab = function () { return this; };
+El.prototype.data = function (k) { return this.dataset[k]; };
+El.prototype.UIBootgrid = function (o) { grids[this.id] = o; return this; };
+El.prototype.bootgrid = function (what) { calls.push('reload ' + this.id); return this; };
+El.prototype.selectpicker = function () { return this; };
+function $(arg) {
+    if (typeof arg === 'function') { ready.push(arg); return undefined; }
+    if (arg === document) { return { ready: function (fn) { ready.push(fn); } }; }
+    if (arg instanceof El) { return arg; }
+    if (typeof arg === 'string' && arg[0] === '<') {
+        const m = arg.match(/^<(\w+)(?:\s+class="([^"]*)")?\s*\/?>$/);
+        return new El(m[1], m[2]);
+    }
+    if (typeof arg === 'string' && /^#[\w-]+$/.test(arg)) {
+        const id = arg.slice(1);
+        if (!elements[id]) { elements[id] = new El('div'); elements[id].id = id; }
+        return elements[id];
+    }
+    return new El('other');
+}
+$.each = function (o, fn) { if (Array.isArray(o)) { o.forEach(function (v, i) { fn(i, v); }); } else { Object.keys(o).forEach(function (k) { fn(k, o[k]); }); } };
+$.map = function (a, fn) { const out = []; $.each(a, function (k, v) { const r = fn(v, k); if (r !== null && r !== undefined) { out.push(r); } }); return out; };
+const document = {}, window = { location: { hash: '' } }, history = { pushState: function () {} };
+function ajaxGet(url, data, cb) { calls.push('GET ' + url); cb(answers[url]); }
+function ajaxCall(url, data, cb) { calls.push('POST ' + url); cb(answers[url] || { status: 'ok' }); }
+function saveFormToEndpoint(url, form, cb) { calls.push('SAVE ' + url + ' ' + form); cb(); }
+function mapDataToFormUI(map) { calls.push('MAP ' + Object.values(map).join(' ')); return { done: function (fn) { fn(); } }; }
+const BootstrapDialog = { TYPE_WARNING: 'warning', confirm: function (o) { dialogs.push(o.title); o.callback(true); } };
+const QUIET = ['hp-off', 'hp-alone', 'hp-kept', 'hp-untagged', 'hp-notag', 'hp-upload', 'hp-pending', 'hp-byhand', 'hp-orphans',
+    'hp-pf'];
+function cards() {
+    return ((elements['hp-cards'] || { kids: [] }).kids).map(function (c) {
+        return [c.cls.replace('xgs-card', '').trim(), c.kids[1].txt, c.kids[2].txt, c.kids[3].txt];
+    });
+}
+function quiet() {
+    const out = {};
+    QUIET.forEach(function (id) { if (elements[id] && elements[id].shown) { out[id] = elements[id].txt; } });
+    return out;
+}
+'''
+
+SCENARIO = r'''
+const out = {};
+const STATUS = '/api/hotspotpolicy/service/status';
+answers[STATUS] = undefined;
+ready.forEach(function (fn) { fn(); });
+out.unreadable = { cards: cards(), quiet: quiet() };
+const g = grids['grid-policies'];
+out.grid = { search: g.search, get: g.get, set: g.set, add: g.add, del: g.del, toggle: g.toggle,
+             formatters: Object.keys(g.options.formatters).sort(), commands: Object.keys(g.commands) };
+
+const base = { status: 'ok', enabled: true, tag: 'hotspot_limit', tag_ok: true, zones: 2, pf: true, orphans: 0,
+    xgs: { installed: false, flow_tag: '', named: false },
+    counts: { policies: 2, in_force: 1, clients: 12, by_hand: 0, limits: 1, uploads: 0, pending: 0 },
+    last: { apply: { at: 1763640000, mode: 'apply', status: 'ok' }, cut: { at: 1763640005, cut: 3 } },
+    policies: [
+        { uuid: 'u1', zone: 'Guests', zoneid: 0, state: 'in_force', skipped: {}, download: '20', upload: '', clients: 12,
+          applied: true, pipes: { down4: { number: 10000, state: 'ok' }, down6: { number: 10001, state: 'ok' } } },
+        { uuid: 'u2', zone: 'Lobby', zoneid: 3, state: 'zone_no_rules', skipped: { '<b>x</b>': 'unknown', 'lanip': 'self' },
+          download: '', upload: '', clients: null, applied: null, pipes: {} }] };
+function show(status) { answers[STATUS] = status; elements['refreshAct'].onclick(); return { cards: cards(), quiet: quiet() }; }
+function patch(change) { return Object.assign({}, base, change); }
+out.on = show(base);
+out.off = show(patch({ enabled: false, counts: Object.assign({}, base.counts, { in_force: 0, clients: 0 }) }));
+out.named = show(patch({ xgs: { installed: true, flow_tag: 'hotspot_limit', named: true } }));
+out.unnamed = show(patch({ xgs: { installed: true, flow_tag: '', named: false } }));
+out.notag = show(patch({ tag: '', xgs: { installed: true, flow_tag: '', named: false } }));
+out.nolimit = show(patch({ xgs: { installed: true, flow_tag: '', named: false }, counts: Object.assign({}, base.counts, { limits: 0 }) }));
+out.upload = show(patch({ counts: Object.assign({}, base.counts, { uploads: 1 }) }));
+out.pending = show(patch({ counts: Object.assign({}, base.counts, { pending: 1 }) }));
+out.byhand = show(patch({ orphans: 2, pf: false, counts: Object.assign({}, base.counts, { by_hand: 2 }) }));
+out.failed = show(patch({ last: { apply: { at: 1763640000, mode: 'apply', status: 'failed' }, cut: null } }));
+out.never = show(patch({ last: { apply: null, cut: null } }));
+
+show(base);
+const f = g.options.formatters;
+const hand = patch({ policies: [Object.assign({}, base.policies[0], { applied: false, pipes: { down4: { number: 10000, state: 'by_hand' },
+    down6: { number: 10001, state: 'off' } } }), base.policies[1]] });
+out.cells = {
+    dest: f.destinations({ id: 'destinations' }, { uuid: 'u1', destinations: '198.51.100.0/24, servers' }),
+    skipped: f.destinations({ id: 'destinations' }, { uuid: 'u2', destinations: 'servers' }),
+    down: f.limit({ id: 'download' }, { uuid: 'u1', download: '20', upload: '' }),
+    up: f.limit({ id: 'upload' }, { uuid: 'u1', download: '20', upload: '' }),
+    force: f.state({}, { uuid: 'u1' }),
+    norules: f.state({}, { uuid: 'u2' }),
+    missing: f.state({}, { uuid: 'zz' })
+};
+show(hand);
+out.cells.hand = f.state({}, { uuid: 'u1' });
+show(base);
+calls.length = 0;
+answers['/api/hotspotpolicy/service/reclaim/u1'] = { status: 'ok', changes: ['pipe 10004: Guests, download IPv4 made again, taken back'],
+    cut: { status: 'ok', cut: 2 } };
+const button = new El('button');
+button.dataset['row-id'] = 'u1';
+g.commands.reclaim.method.call(button);
+out.reclaim = { dialogs: dialogs.slice(), calls: calls.slice(), result: elements['hp-policies-result'].txt };
+calls.length = 0;
+answers['/api/hotspotpolicy/service/reconfigure'] = { status: 'ok', changes: [], notes: ['Lobby: nothing registered'], warnings: [],
+    errors: [], cut: { status: 'ok', cut: 4 } };
+elements['applyPoliciesAct'].onclick.call(elements['applyPoliciesAct']);
+out.apply_policies = { calls: calls.slice(), result: elements['hp-policies-result'].txt, cls: elements['hp-policies-result'].attrs['class'] };
+calls.length = 0;
+answers['/api/hotspotpolicy/service/reconfigure'] = { status: 'failed', errors: ['pipe 10000 is not in dummynet'] };
+elements['applyAct'].onclick.call(elements['applyAct']);
+out.apply_settings = { calls: calls.slice(), result: elements['hp-result'].txt, cls: elements['hp-result'].attrs['class'] };
+console.log(JSON.stringify(out));
+'''
+
+node = shutil.which('node')
+if node is None:
+    print('FAIL node is not installed, so the page\'s script cannot be run')
+    sys.exit(1)
+
+with tempfile.TemporaryDirectory() as tmp:
+    path = os.path.join(tmp, 'page.js')
+    with open(path, 'w', encoding='utf-8') as handle:
+        handle.write(STUBS + SCRIPT + SCENARIO)
+    done = subprocess.run([node, path], capture_output=True, text=True, encoding='utf-8')
+if done.returncode != 0:
+    print('FAIL the page\'s script did not run: ' + (done.stderr or done.stdout).strip()[:800])
+    sys.exit(1)
+out = json.loads(done.stdout.strip().splitlines()[-1])
+
+check('a status that cannot be read: one card that says so, no quiet line', out['unreadable'],
+      {'cards': [['bad', 'Hotspot Policy', 'Status could not be read.', ' ']], 'quiet': {}})
+check('the grid: on the settings API, every formatter its columns need, and the take-back command', out['grid'],
+      {'search': '/api/hotspotpolicy/settings/search_policies', 'get': '/api/hotspotpolicy/settings/get_policy/',
+       'set': '/api/hotspotpolicy/settings/set_policy/', 'add': '/api/hotspotpolicy/settings/add_policy/',
+       'del': '/api/hotspotpolicy/settings/del_policy/', 'toggle': '/api/hotspotpolicy/settings/toggle_policy/',
+       'formatters': ['destinations', 'limit', 'state'], 'commands': ['reclaim']})
+check('on, without os-xgs-npu: four cards - one policy in force of the zones, 12 clients, no pipe by hand, the last Apply',
+      [c[:3] for c in out['on']['cards']],
+      [['ok', 'Policies in force', '1'], ['', 'Clients now', '12'], ['', 'Pipes changed by hand', '0'],
+       ['', 'Last Apply', out['on']['cards'][3][2]]])
+check('on: what the cards say under their figures', [c[3] for c in out['on']['cards']],
+      ['2 zones on in Captive Portal', 'logged in, in the zones with a policy', 'none', '3 connections cut'])
+check('on, without os-xgs-npu: the line that says pf alone carries the traffic, alone', list(out['on']['quiet']), ['hp-alone'])
+check('off: grey cards, "off", the line that says so alone', ([c[0] for c in out['off']['cards']], out['off']['cards'][0][2:],
+                                                              list(out['off']['quiet'])),
+      (['', '', '', ''], ['off', 'nothing in force'], ['hp-off']))
+check('os-xgs-npu with the tag named: a fifth card, kept with the host, and the line naming the tag',
+      (out['named']['cards'][4], list(out['named']['quiet']), 'tag hotspot_limit, which XGS: Settings names' in
+       out['named']['quiet'].get('hp-kept', '')),
+      (['ok', 'Limits in hardware', 'kept with the host', 'XGS: Settings names the tag hotspot_limit'], ['hp-kept'], True))
+check('os-xgs-npu, the tag not named: the fifth card says the limits do not hold, with phase 0\'s figure; the line asks for '
+      'the tag by its name and says the plugin never changes XGS: Settings',
+      (out['unnamed']['cards'][4], list(out['unnamed']['quiet']),
+       'does not name the tag hotspot_limit' in out['unnamed']['quiet'].get('hp-untagged', ''),
+       'never changes XGS: Settings' in out['unnamed']['quiet'].get('hp-untagged', '')),
+      (['bad', 'Limits in hardware', 'not held', 'measured: 3.6 Gbit/s up and 4.0 Gbit/s down through 10 and 20 Mbit/s limits, '
+        'on an XGS 3300'], ['hp-untagged'], True, True))
+check('os-xgs-npu, no tag set: said', list(out['notag']['quiet']), ['hp-notag'])
+check('os-xgs-npu, no policy with a limit: no fifth card, no line about the tag', (len(out['nolimit']['cards']),
+                                                                                   list(out['nolimit']['quiet'])), (4, []))
+check('an upload limit in force: the line that says upload limits are not measured yet',
+      ('hp-upload' in out['upload']['quiet'], 'hp-upload' in out['on']['quiet']), (True, False))
+check('changes saved and not applied: said', 'hp-pending' in out['pending']['quiet'], True)
+check('pipes changed by hand: the card amber with its count, the line; pipes no policy needs, pf\'s rules unread: said',
+      (out['byhand']['cards'][2][:3], sorted(out['byhand']['quiet'])),
+      (['warn', 'Pipes changed by hand', '2'], ['hp-alone', 'hp-byhand', 'hp-orphans', 'hp-pf']))
+check('the last Apply failed: its card red', out['failed']['cards'][3][0], 'bad')
+check('no Apply yet: said', out['never']['cards'][3][2:], ['not yet', ' '])
+c = out['cells']
+check('the destinations as the API gives them; those left out named, escaped, with why',
+      [c['dest'], c['skipped']],
+      ['<span dir="ltr">198.51.100.0/24, servers</span>',
+       '<span dir="ltr">servers</span> <span class="text-warning">left out: <span dir="ltr">&lt;b&gt;x&lt;/b&gt;</span> (not found), '
+       '<span dir="ltr">lanip</span> (an address of this firewall)</span>'])
+check('a limit in Mbit/s; none', [c['down'], c['up']], ['<span dir="ltr">20 Mbit/s</span>', '<span class="text-muted">-</span>'])
+check('the state: in force with its clients; a zone without its rules; a row the status does not hold',
+      [c['force'], c['norules'], c['missing']],
+      ['<span class="text-success">in force</span> <span class="text-muted">12 clients</span>',
+       '<span class="text-warning">nothing registered: its zone has Disable firewall rules set</span>',
+       '<span class="text-muted">-</span>'])
+check('the state: not applied yet, and the pipes changed by hand or switched off there, by number', c['hand'],
+      '<span class="text-success">in force</span> <span class="text-warning">not applied yet</span> '
+      '<span class="text-muted">12 clients</span> <span class="text-warning">pipes changed by hand: 10000, 10001</span>')
+check('taking back: asked first, then the API with the row\'s id, what it did said with what was cut, the page read again',
+      out['reclaim'], {'dialogs': ['Take back its pipes'], 'calls': ['POST /api/hotspotpolicy/service/reclaim/u1',
+                                                                      'GET /api/hotspotpolicy/service/status', 'reload grid-policies'],
+                       'result': 'pipe 10004: Guests, download IPv4 made again, taken back · 2 connections cut'})
+check('Apply on the Policies tab: no form saved, the Apply, what it said and cut, the page read again', out['apply_policies'],
+      {'calls': ['POST /api/hotspotpolicy/service/reconfigure', 'GET /api/hotspotpolicy/service/status', 'reload grid-policies'],
+       'result': 'Lobby: nothing registered · 4 connections cut', 'cls': 'text-muted'})
+check('Apply on Settings: the form saved first; a failure said in red', (out['apply_settings']['calls'][:2],
+                                                                          out['apply_settings']['result'],
+                                                                          out['apply_settings']['cls']),
+      (['SAVE /api/hotspotpolicy/settings/set frm_general', 'POST /api/hotspotpolicy/service/reconfigure'],
+       'pipe 10000 is not in dummynet', 'alert alert-danger'))
+
+# the markup and the script agree
+named = set(re.findall(r'data-formatter="(\w+)"', MARKUP))
+check('every formatter a column names is the grid\'s or OPNsense\'s own', sorted(named - set(out['grid']['formatters'])),
+      ['commands', 'rowtoggle'])
+ids = (set(re.findall(r'\bid="([\w-]+)"', MARKUP)) | set(re.findall(r"'apply_btn_id': '([\w-]+)'", MARKUP)) |
+       {'frm_general_progress'})
+asked = set(re.findall(r"\$\('#([\w-]+)'\)", SCRIPT)) | set(re.findall(r"'(hp-[\w-]+)'", SCRIPT.split('QUIET', 1)[0]))
+check('every element the script looks for by id is on the page, or base_form\'s', sorted(asked - ids), [])
+# what the page says of uploads: not measured yet, and the lab's stop - never that an upload limit holds
+upload = re.search(r'<span id="hp-upload"[^>]*>\{\{ lang\._\(\'((?:[^\'\\]|\\.)*)\'\) \}\}</span>', MARKUP).group(1)
+check('the upload line: not measured yet, with what the lab saw', ('not measured yet' in upload, 'stopped after its first second'
+                                                                   in upload), (True, True))
+check('nothing on the page says an upload limit holds or is measured', re.findall(r'upload[^.\']*\b(?:holds|held|measured:)', TEXT,
+                                                                                    re.I), [])
+# nor that any limit holds: no limit of this plugin's is measured on an appliance, uploads stalled in phase 0's
+# lab - every string the GUI shows, the page's, the forms' and the model's, as source.json holds them
+SOURCE = os.path.join(ROOT, 'src', 'opnsense', 'scripts', 'hotspotpolicy', 'i18n', 'ui', 'source.json')
+with open(SOURCE, encoding='utf-8') as handle:
+    shown = json.load(handle)
+check('no string the GUI shows says a limit or a pipe holds', [s for s in shown if re.search(r'\b(?:limits?|pipes?)\b', s, re.I) and
+                                                               re.search(r'\b(?:hold|holds|held)\b', s, re.I)], [])
+alone = re.search(r'<span id="hp-alone"[^>]*>\{\{ lang\._\(\'((?:[^\'\\]|\\.)*)\'\) \}\}</span>', MARKUP).group(1)
+check('without os-xgs-npu, and with the tag named: the lines say where the pipes act and that it is not measured yet',
+      (alone.endswith('goes through its pipes; not measured with this plugin yet.'),
+       'uploads are not measured yet' in out['named']['quiet']['hp-kept'], '19.4 Mbit/s' in out['named']['quiet']['hp-kept']),
+      (True, True, True))
+
+print('%d of %d checks failed' % (failures, checks) if failures else '%d checks passed' % checks)
+sys.exit(1 if failures else 0)

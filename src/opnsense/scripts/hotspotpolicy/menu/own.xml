@@ -1,0 +1,17 @@
+<!--
+    SPDX-License-Identifier: BSD-2-Clause
+    Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+-->
+<menu>
+    <!--
+        Where os-xgs-npu is not installed: under Services: Captive Portal, after its Administration (10) and
+        before its Sessions (20), as the page is each zone's policy (settled point nq12). The section has the
+        name and attributes the portal gives it, so the two menu files make one section. place-menu.sh copies
+        this file, or xgs.xml, to the model's Menu/Menu.xml.
+    -->
+    <Services>
+        <CaptivePortal VisibleName="Captive Portal" cssClass="fa fa-paper-plane-o fa-fw">
+            <HotspotPolicy order="15" VisibleName="Zone Policy" url="/ui/hotspotpolicy"/>
+        </CaptivePortal>
+    </Services>
+</menu>
