@@ -21,9 +21,9 @@ One policy for each captive portal zone, set on one page: the destinations its l
 > its limits per client (phase 1), and inspection by Suricata, zone by zone (phase 2). Off by default.
 > Its lab ran on the second XGS 3300 and the XGS 136 on 2026-11-22, and on the XGS 136 again after the cut's
 > fix on 2026-11-30: what ran there, with its figures, is under [What is tested](#what-is-tested), and what
-> has not run yet under [Not yet, and why](#not-yet-and-why). Through an XGS appliance's ports the limits
-> kept to their pipes with the plugin's tag named in XGS: Settings, measured on the second XGS 3300
-> ([below](#on-an-xgs-appliance)). Inspection has not run on an appliance with this plugin yet.
+> has not run yet under [Not yet, and why](#not-yet-and-why).
+> Through an XGS appliance's ports the limits kept to their pipes, and Suricata saw a connection whole, with
+> the plugin's tag named in XGS: Settings, measured on the second XGS 3300 ([below](#on-an-xgs-appliance)).
 
 <p align="center"><b>Contents:</b> <a href="#what-it-does">What it does</a> &middot; <a href="#on-an-xgs-appliance">On an XGS appliance</a> &middot; <a href="#what-it-does-not-do">What it does not do</a> &middot; <a href="#not-yet-and-why">Not yet, and why</a> &middot; <a href="#what-is-tested">What is tested</a> &middot; <a href="#installation">Installation</a> &middot; <a href="#updates">Updates</a> &middot; <a href="#where-it-fits">Where it fits</a> &middot; <a href="#licence">Licence</a></p>
 
@@ -131,9 +131,10 @@ says so in red. pf sends a packet to Suricata first and to the pass's pipes when
 its way out, after Suricata. What a zone's clients send to the firewall itself, and to their own segment,
 is not diverted by the plugin: no mark and no block carries it.
 **IPv6 is not inspected**: FreeBSD's `pf_test()` diverts on its IPv4 path and Suricata's divert capture reads
-an IPv4 divert socket, and `divert-to` on an IPv6 pass is not measured - it could pass uninspected or close
-the zone's IPv6 - so an inspected policy's IPv6 passes are as without inspection, and the page says so; the
-lab measures it before that changes. Intrusion Detection's own Apply does not reload the filter, so a zone
+an IPv4 divert socket, so an inspected policy's IPv6 passes were left as without inspection, and the page
+says so. The lab has since measured `divert-to` put on an IPv6 pass by hand: it passed and Suricata
+inspected it, on both appliances ([below](#not-yet-and-why)); the plugin's own rules do not do it yet.
+Intrusion Detection's own Apply does not reload the filter, so a zone
 keeps the rules it had until something does: after Intrusion Detection is turned on or off or its mode is
 changed, Apply on this page. The page reads inspection from the rules pf holds, not from config.xml: a zone
 turned on in Divert mode and not applied yet says "at the next Apply", and a zone whose rules still divert
@@ -179,7 +180,11 @@ rule of its own and Suricata in Divert mode: the last alert came within a connec
 less than a tenth of its bytes. So an inspected pass sets the same tag as a pass with a pipe, and with the
 tag named in XGS: Settings its connections stay with the host, where Suricata sees them whole - at the
 host's speed, not the coprocessor's. Without the tag named the page says, on a line of its own, that only a
-connection's start is seen. Not measured with this plugin yet.
+connection's start is seen. With this plugin's own rules, on the second XGS 3300 through its ports
+(2026-11-22), an inspected 15 s download through a 20 Mbit/s limit: with the tag not named and the flow
+maker on, **1 alert**, the connection in hardware by its tenth second, 300 Mbit/s past the pipe; with the
+tag named, **16 alerts**, one a second, no flow in hardware, 19.3 of 20 Mbit/s; with the tag named and no
+limit, 16 alerts at 300 Mbit/s, the connection still with the host.
 
 With os-xgs-npu, Apply's cut drops the connections on the coprocessor first, by os-xgs-npu's own `hwdrop.py`
 (5 s for it in a thread of its own, after which the pf cut goes on), and hands them back to the host after the
@@ -192,7 +197,7 @@ as it carries traffic.
 
 - **Intrusion Detection's settings** - never written: its mode, its interfaces, its rules and Suricata itself
   are the owner's, on Services: Intrusion Detection. A zone is inspected only while it is on in Divert mode.
-- **IPv6 inspection** - an inspected zone's IPv6 passes are not diverted (above): not measured yet.
+- **IPv6 inspection** - an inspected zone's IPv6 passes are not diverted (above).
 - **Inspection before login, or of what goes to the firewall itself** - only what a zone's logged-in clients
   send past this firewall, and its replies.
 - **Destinations before login** - a walled garden: a policy applies to a zone's logged-in clients only, the
@@ -233,11 +238,11 @@ as it carries traffic.
   change is in pf and dummynet on the host, and its cause has not been found.
 - **A plain OPNsense** - not run: the lab's virtual machines are started from an elevated window on the
   test PC, which this lab has not had.
-- **Inspection with this plugin** - not run on an appliance yet: its divert rules loaded by pfctl, Suricata's
-  alerts for a zone's client, a zone dropped while Suricata is stopped, a limit and inspection on one pass,
-  the tag keeping an inspected zone with the host. Phase 0's A5 is its lab's, with its own rule.
-- **IPv6 inspection** - whether pf diverts an IPv6 pass to Suricata, passes it, or drops it is not measured,
-  so IPv6 passes are not diverted; the lab's point 10 measures it.
+- **IPv6 inspection** - the plugin does not divert an IPv6 pass yet. Both appliances measured it by hand on
+  2026-11-22: with `divert-to 8000` put on an inspected zone's IPv6 pass, the IPv6 download passed at 19.0
+  Mbit/s and Suricata raised 7 alerts on it. Diverting it from the plugin's own rules is a later change.
+- **Inspection through the XGS 136's ports** - with the tag not named and named: not run, for the same
+  route as above.
 - **Many clients behind one pipe** - not measured.
 - **os-xgs-npu keeping a pf rule with a pipe with the host by itself** - phase 0's other way (`flow_exclude`
   does that today for the Traffic Shaper's own ipfw rules only, not for a pf rule's `dnpipe`): a change of
@@ -245,13 +250,12 @@ as it carries traffic.
 
 ## What is tested
 
-**On the second XGS 3300** (OPNsense 26.7.9_1, os-xgs-npu installed), 2026-11-22, from the branch that adds
-inspection on top of this part, inspection off for these points, installed as an owner installs it - the tree
-piped by `git archive` to the appliance, then `install/install.sh` - before the cut's fix and again after it.
-Two portal zones on lab interfaces, one with vouchers and one click-through, their clients and the far end in
-vnet jails on the appliance for the host's path; for the coprocessor's path a third zone on a front port, the
-test PC its logged-in client and a virtual machine behind another port the far end, the sender on that path
-capped at 300 Mbit/s:
+**On the second XGS 3300** (OPNsense 26.7.9_1, os-xgs-npu installed), 2026-11-22, from this branch, installed
+as an owner installs it - the tree piped by `git archive` to the appliance, then `install/install.sh` - before
+the cut's fix and again after it. Two portal zones on lab interfaces, one with vouchers and one click-through,
+their clients and the far end in vnet jails on the appliance for the host's path; for the coprocessor's path a
+third zone on a front port, the test PC its logged-in client and a virtual machine behind another port the far
+end, the sender on that path capped at 300 Mbit/s:
 
 - **the install** - off, config.xml unchanged, no package added;
 - **the rules as pfctl loaded them** - four pipes made (20, 20, 10 and 10 Mbit/s in dummynet), the marks, the
@@ -281,13 +285,25 @@ capped at 300 Mbit/s:
 - **the self-update's check** - no signed release yet, said so, nothing changed;
 - **through the ports** - the figures [above](#on-an-xgs-appliance): the escape with the tag not named, the
   limits with it named, the cut of a connection in hardware;
-- **the removal** under a running stream: no rule, pipe, section or file left, the stream cut, no
-  package taken away, XGS: Settings' tag left as named, as described.
+- **inspection** - Intrusion Detection off: the policy in force without inspection, its note saying why, no
+  `divert-to`; on in Divert mode: no `divert-to` before an Apply here, then the IPv4 pass alone with
+  `divert-to 8000`, the stream opened before cut, Suricata not restarted (the same pid), Intrusion
+  Detection's settings as set; a limit and inspection on one pass: 19.3 down and 9.65 up, 16 alerts each
+  way; Suricata stopped: the zone's client reached nothing past the firewall, the other zone still did, and
+  again once started; a zone without inspection: 1,290 Mbit/s, 0 alerts; inspection off: no `divert-to`
+  left, the stream cut once, the next Apply cut nothing; Intrusion Detection turned off, then to netmap,
+  after an Apply here: the `divert-to` still in pf and the zone's client cut off past the firewall, said in
+  red, until an Apply here; IPv6 as built: no `divert-to`, 19.04 Mbit/s, 0 alerts; through the ports, the
+  figures [above](#on-an-xgs-appliance);
+- **the removal** under a running stream: no rule, `divert-to`, pipe, section or file left, the stream cut, no
+  package taken away, Intrusion Detection's settings as they were, XGS: Settings' tag left as named, as
+  described. On 2026-11-29 the files installed there were checked against the tip this branch had then, file by
+  file: the same, and the same as this tip's but for `self-update.py`; and os-xgs-npu's `verify.sh` gave 10
+  passed and 0 failed.
 
-**On the XGS 136** (OPNsense 26.7.9_1, os-xgs-npu installed), 2026-11-22, from the branch that adds inspection
-on top of this part, inspection off for these points, installed the same way, before the cut's fix: one zone
-on LAN with vouchers, one on a lab interface click-through, their clients and the far end in vnet jails on the
-appliance - the host's path only:
+**On the XGS 136** (OPNsense 26.7.9_1, os-xgs-npu installed), 2026-11-22, from this branch, installed the same
+way, before the cut's fix: one zone on LAN with vouchers, one on a lab interface click-through, their clients
+and the far end in vnet jails on the appliance - the host's path only:
 
 - **the install** - off, no package added;
 - **the rules** in their order, four pipes, no `rules.error`; each zone's client its own policy's destination
@@ -301,8 +317,12 @@ appliance - the host's path only:
   two seconds after it, and no state of it was left; a limit from 20 to 5 Mbit/s rewritten in place, not cut
   (about 4.8); a second policy refused; *Disable firewall rules*; the plugin off under a stream; the fixed tree
   installed over the old one: applied again, no connection left under the old label;
-- **the removal** with two policies in force and a stream running: nothing of the plugin's left, the
-  stream cut, no package taken away.
+- **inspection** - the same points as on the second XGS 3300 on the host's path, Intrusion Detection off,
+  Divert mode before and after an Apply here, a limit and inspection on one pass (19.3 down, 9.3-9.9 up, 16
+  alerts each way), Suricata stopped, a zone without inspection (0 alerts), inspection off, Intrusion
+  Detection turned off and to netmap; IPv6 as built: no `divert-to`, 19.0 Mbit/s, 0 alerts;
+- **the removal** with two policies in force, inspection on and a stream running: nothing of the plugin's
+  left, the stream cut, no package taken away, Intrusion Detection's settings as they were.
 
 **On the XGS 136 again** (OPNsense 26.7.9_1, os-xgs-npu installed), 2026-11-30, after the cut's fix, from the
 branch that adds inspection on top of this part, at its tip of the time (the code the second XGS 3300 ran
@@ -418,39 +438,10 @@ checks, run under Python 3.14, PHP 8.5 and node 24 (phase 1's first on 2026-11-2
   `py_compile` and pyflakes, `sh -n`, XML and JSON, nothing private, no Arabic in the code, the copyright
   line; and, by hand, the page kit (kit).
 
-Not tested: a plain OPNsense, the XGS 136's ports and inspection on an appliance (above and below); in the
-checks, OPNsense's models themselves - the tests give stand-ins of them - pfctl and Suricata themselves: the
-rules are checked as OPNsense writes them, and pfctl loaded them in the lab on both appliances, but no check
-diverts a packet; how pfctl prints a divert, which the status reads as `divert-to` in `pfctl -sr` - a
-stand-in prints it so, the lab reads pfctl's own; the page's look, which is seen, not checked.
-
-**Inspection, not yet run on an appliance.** What its lab runs, on the second XGS 3300 and then the XGS 136,
-the plugin installed from XGS: Updates' Plugins tab, config.xml saved first and put back after:
-
-1. A zone with an inspected policy, Intrusion Detection off: the policy in force without inspection, its row
-   and Apply say why, `pfctl -sr` holds no `divert-to` of the plugin's.
-2. Intrusion Detection on in Divert mode with one alert rule a client's download sets off: before Apply here
-   the row says "handed to Suricata at the next Apply" and `pfctl -sr` holds no `divert-to`; Apply again: each
-   of the zone's IPv4 passes holds `divert-to 8000` in `pfctl -sr`, its IPv6 passes, the marks and the block
-   none; the zone's connections opened before Apply cut; Intrusion Detection's interfaces and mode in config.xml as they were,
-   Suricata not restarted by the plugin.
-3. A zone client's download with the flow maker on and the tag not named: the alerts for its start only, as
-   phase 0's A5; the page's line saying so.
-4. The same with the tag named in XGS: Settings: no flow of it in `configctl xgs flows`, the alerts for the
-   whole download; the throughput recorded.
-5. A limit and inspection on one pass: the download kept to its pipe and inspected.
-6. Suricata stopped while in Divert mode: the zone's clients reach nothing past the firewall, the page's red
-   line; started again, they do; the firewall itself still reached.
-7. A second zone without inspection on the same box: none of its traffic reaches Suricata.
-8. Inspection turned off and Apply: no `divert-to` left, the connections cut once.
-9. The removal: no rule of the plugin's in pf, Intrusion Detection's settings as before the plugin.
-10. An IPv6 client on an inspected zone, with an alert rule its traffic sets off: whether it passes, whether
-    an alert fires, and `pfctl -vsr`'s counters on the zone's IPv6 pass; then the same with `divert-to 8000`
-    put on that pass by hand, the same three read - IPv6 is not diverted by the plugin until this is measured.
-11. Intrusion Detection turned off, and then switched to netmap, on its own page after an Apply here in Divert
-    mode: `pfctl -sr` still holds the plugin's `divert-to`, the zone's IPv4 clients reach nothing past the
-    firewall, the row says its rules still hand it to Suricata and the red line shows; Apply here: no
-    `divert-to` left, the clients reach their destinations, the row says it waits.
+Not tested: a plain OPNsense and the XGS 136's ports (above); in the checks,
+OPNsense's models themselves - the tests give stand-ins of them - pfctl and Suricata themselves: the rules
+are checked as OPNsense writes them, and pfctl loaded them, printed their `divert-to` and Suricata inspected
+what they diverted in the lab on both appliances; the page's look, which is seen, not checked.
 
 ## Installation
 
