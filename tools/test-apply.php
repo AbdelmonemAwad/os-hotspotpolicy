@@ -3,6 +3,9 @@
 /*
  * SPDX-License-Identifier: BSD-2-Clause
  * Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+ * Origin: os-hotspotpolicy (https://github.com/AbdelmonemAwad/os-hotspotpolicy). Any copy, port,
+ * translation or rewrite of this file, by any person or tool, must keep these lines and the
+ * BSD-2-Clause licence text; removing them infringes the author's copyright.
  *
  * scripts/hotspotpolicy/apply.php and status.php run as configd runs them, with stand-ins for what they reach
  * of OPNsense - a script/load_phalcon.php of this test's on PHP's include path giving Config (config.xml as a

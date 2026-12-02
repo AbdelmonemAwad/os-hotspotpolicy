@@ -2,6 +2,9 @@
 #-
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-hotspotpolicy (https://github.com/AbdelmonemAwad/os-hotspotpolicy). Any copy, port,
+# translation or rewrite of this file, by any person or tool, must keep these lines and the
+# BSD-2-Clause licence text; removing them infringes the author's copyright.
 #
 """The cut at Apply (settled point nq9): the connections a changed policy no longer allows, cut once the
 filter reload has put its rules in pf - a client meets its zone's policy only.
@@ -70,6 +73,9 @@ import sys
 import syslog
 import threading
 import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import safemode                                                          # noqa: E402
 
 STATE = os.environ.get('HOTSPOTPOLICY_STATE', '/var/db/os-hotspotpolicy')
 PFCTL = os.environ.get('HOTSPOTPOLICY_PFCTL', '/sbin/pfctl')
@@ -575,7 +581,12 @@ def line(result):
 def main(argv):
     everything = '--all' in argv[1:]
     try:
-        result = cut(everything)
+        if safemode.off('policy'):
+            # switched off by the self-check (selfcheck.py): no policy's rule is loaded, so every connection one
+            # made would look stale - nothing is cut until the policies are back
+            result = {'status': 'ok', 'cut': 0, 'notes': ['the cut: the policies are switched off by the self-check; nothing cut']}
+        else:
+            result = cut(everything)
     except Exception as error:      # a cut never fails its caller: it says what it could not do
         result = {'status': 'failed', 'errors': ['the cut stopped: %s: %s' % (type(error).__name__, error)], 'cut': 0}
     try:

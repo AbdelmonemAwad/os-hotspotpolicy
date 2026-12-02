@@ -1,0 +1,337 @@
+{
+ "firewall": {
+  "constant": "HOTSPOTPOLICY_SELFCHECK_RECORD",
+  "error": "hotspotpolicy_selfcheck_error",
+  "function": "hotspotpolicy_firewall",
+  "hook": "/usr/local/etc/inc/plugins.inc.d/hotspotpolicy.inc",
+  "marker": "Hotspot Policy: ",
+  "nat": false,
+  "part": "policy",
+  "samples": [
+   {
+    "conf": {
+     "descr": "Hotspot Policy: self-check sample, past this firewall",
+     "direction": "in",
+     "disablereplyto": true,
+     "from": "<__captiveportal_zone_0>",
+     "interface": "lan",
+     "log": false,
+     "quick": false,
+     "tag": "hsp_0_past",
+     "to": "(self)",
+     "to_not": true,
+     "type": "match"
+    },
+    "prio": 1000
+   },
+   {
+    "conf": {
+     "descr": "Hotspot Policy: self-check sample, every other destination",
+     "direction": "in",
+     "disablereplyto": true,
+     "from": "<__captiveportal_zone_0>",
+     "interface": "lan",
+     "log": true,
+     "quick": true,
+     "tagged": "hsp_0_past",
+     "to": "(self)",
+     "to_not": true,
+     "type": "block"
+    },
+    "prio": 1000
+   },
+   {
+    "conf": {
+     "descr": "Hotspot Policy: self-check sample, uploads limited",
+     "direction": "out",
+     "disablereplyto": true,
+     "dn": "dnpipe 10002",
+     "interface": "",
+     "ipprotocol": "inet",
+     "log": false,
+     "quick": false,
+     "tagged": "\"hotspot_limit\"",
+     "type": "match"
+    },
+    "prio": 1000
+   }
+  ]
+ },
+ "kit": 1,
+ "models": [
+  "OPNsense\\HotspotPolicy\\HotspotPolicy"
+ ],
+ "opnsense": [
+  {
+   "entry": "/usr/local/etc/rc.configure_plugins",
+   "part": null,
+   "section": "files"
+  },
+  {
+   "entry": "/usr/local/etc/rc.d/configd",
+   "part": null,
+   "section": "files"
+  },
+  {
+   "entry": "/usr/local/opnsense/mvc/script/load_phalcon.php",
+   "part": null,
+   "section": "files"
+  },
+  {
+   "entry": "/usr/local/opnsense/mvc/script/run_migrations.php",
+   "part": null,
+   "section": "files"
+  },
+  {
+   "entry": "/usr/local/opnsense/scripts/firmware/register.php",
+   "part": null,
+   "section": "files"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiControllerBase",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiMutableModelControllerBase",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiMutableModelControllerBase::addBase",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiMutableModelControllerBase::delBase",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiMutableModelControllerBase::getBase",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiMutableModelControllerBase::getModel",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiMutableModelControllerBase::save",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiMutableModelControllerBase::searchBase",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiMutableModelControllerBase::setAction",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiMutableModelControllerBase::setBase",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiMutableModelControllerBase::toggleBase",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiMutableModelControllerBase::validate",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\BaseModel",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\BaseModel::performValidation",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\BaseModel::serializeToConfig",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\ArrayField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\BooleanField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\CSVListField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\DescriptionField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\ModelRelationField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\TextField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\IndexController",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\IndexController::getForm",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\IndexController::indexAction",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\Messages\\Message",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\Backend",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\Backend::configdRun",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\Backend::configdpRun",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\Config",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\Config::getInstance",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\Config::lock",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\Config::object",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\Config::save",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\Config::toArray",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Firewall\\Plugin",
+   "part": "policy",
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Firewall\\Plugin::registerFilterRule",
+   "part": "policy",
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\TrafficShaper\\TrafficShaper",
+   "part": "policy",
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\TrafficShaper\\TrafficShaper::serializeToConfig",
+   "part": "policy",
+   "section": "classes"
+  },
+  {
+   "entry": "filter reload skip_alias",
+   "part": "policy",
+   "section": "configd"
+  },
+  {
+   "entry": "ipfw reload",
+   "part": "policy",
+   "section": "configd"
+  },
+  {
+   "entry": "shaper reload",
+   "part": "policy",
+   "section": "configd"
+  },
+  {
+   "entry": "template reload OPNsense/IPFW",
+   "part": "policy",
+   "section": "configd"
+  },
+  {
+   "entry": "template reload OPNsense/Shaper",
+   "part": "policy",
+   "section": "configd"
+  },
+  {
+   "entry": "OPNsense/IPFW",
+   "part": "policy",
+   "section": "templates"
+  },
+  {
+   "entry": "OPNsense/Shaper",
+   "part": "policy",
+   "section": "templates"
+  }
+ ],
+ "own": [
+  "/usr/local/etc/cron.d/hotspotpolicy-selfcheck",
+  "/usr/local/etc/rc.syshook.d/start/50-hotspotpolicy-selfcheck",
+  "/usr/local/etc/rc.syshook.d/update/50-hotspotpolicy-selfcheck",
+  "/usr/local/opnsense/mvc/app/library/OPNsense/System/Status/HotspotPolicySelfCheckStatus.php",
+  "/usr/local/opnsense/scripts/hotspotpolicy/safemode.py",
+  "/usr/local/opnsense/scripts/hotspotpolicy/selfcheck.py",
+  "/usr/local/opnsense/scripts/hotspotpolicy/selfcheck_core.py",
+  "/usr/local/opnsense/scripts/hotspotpolicy/selfcheck_data.json",
+  "/usr/local/opnsense/scripts/hotspotpolicy/selfcheck_probe.php",
+  "/usr/local/opnsense/service/conf/actions.d/actions_hotspotpolicy.conf"
+ ],
+ "parts": {
+  "policy": "the zone policies"
+ },
+ "plugin": "os-hotspotpolicy",
+ "record": "/var/db/os-hotspotpolicy/selfcheck.json",
+ "services": true,
+ "state_dir": "/var/db/os-hotspotpolicy",
+ "tag": "hotspotpolicy",
+ "title": "Hotspot Policy"
+}

@@ -1,0 +1,44 @@
+{
+ "selfcheck": 1,
+ "plugin": "os-hotspotpolicy",
+ "scripts": "hotspotpolicy",
+ "tag": "hotspotpolicy",
+ "title": "Hotspot Policy",
+ "location": "/ui/hotspotpolicy",
+ "status": "HotspotPolicySelfCheck",
+ "parts": {
+  "policy": {
+   "name": "the zone policies",
+   "label": "Zone policies",
+   "off": "No rule of a zone's policy is registered, and Apply's cut cuts nothing: the zones' clients are decided by the captive portal's own rules and the owner's, as before the plugin.",
+   "looks": "The policies' rules as OPNsense's own classes write them (each mark, pass and block still on its zone's interface and table, with its pipe and its inspection), pf's states read as the cut reads them, and the firewall, shaper and IPFW classes, templates and configd actions the policies use."
+  }
+ },
+ "contract": {
+  "classes:OPNsense\\Firewall\\Plugin": "policy",
+  "classes:OPNsense\\TrafficShaper\\TrafficShaper": "policy",
+  "configd:filter reload skip_alias": "policy",
+  "configd:ipfw reload": "policy",
+  "configd:shaper reload": "policy",
+  "configd:template reload OPNsense/IPFW": "policy",
+  "configd:template reload OPNsense/Shaper": "policy",
+  "templates:*": "policy",
+  "captiveportal:*": "policy"
+ },
+ "skip": [
+  "files:/usr/local/opnsense/mvc/app/views/layout_partials/base_bootgrid_table.volt",
+  "files:/usr/local/opnsense/mvc/app/views/layout_partials/base_dialog.volt",
+  "files:/usr/local/opnsense/mvc/app/views/layout_partials/base_form.volt"
+ ],
+ "firewall": {
+  "part": "policy",
+  "marker": "Hotspot Policy: ",
+  "function": "hotspotpolicy_firewall",
+  "samples": [
+   {"prio": 1000, "conf": {"type": "match", "interface": "lan", "direction": "in", "quick": false, "from": "<__captiveportal_zone_0>", "to": "(self)", "to_not": true, "tag": "hsp_0_past", "disablereplyto": true, "log": false, "descr": "Hotspot Policy: self-check sample, past this firewall"}},
+   {"prio": 1000, "conf": {"type": "block", "interface": "lan", "direction": "in", "quick": true, "from": "<__captiveportal_zone_0>", "to": "(self)", "to_not": true, "tagged": "hsp_0_past", "disablereplyto": true, "log": true, "descr": "Hotspot Policy: self-check sample, every other destination"}},
+   {"prio": 1000, "conf": {"type": "match", "interface": "", "direction": "out", "quick": false, "ipprotocol": "inet", "dn": "dnpipe 10002", "disablereplyto": true, "log": false, "tagged": "\"hotspot_limit\"", "descr": "Hotspot Policy: self-check sample, uploads limited"}}
+  ]
+ },
+ "models": ["OPNsense\\HotspotPolicy\\HotspotPolicy"]
+}
