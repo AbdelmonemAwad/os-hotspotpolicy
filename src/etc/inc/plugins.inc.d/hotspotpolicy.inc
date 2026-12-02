@@ -26,6 +26,26 @@
  * logs while things are as they should be - it runs at every reload.
  */
 
+/* selfcheck: begin - written by os-xgs-npu's tools/selfcheck/generate.py from selfcheck.json */
+
+/*
+ * Whether the self-check (scripts/hotspotpolicy/selfcheck.py) switched a part of the plugin off: its record names
+ * the part under "off". HOTSPOTPOLICY_SELFCHECK_RECORD, where defined, is the record read instead - '' none: the
+ * self-check's own dry run defines it so, to look at what the hook registers with nothing switched off. What
+ * the hook catches it keeps in $GLOBALS['hotspotpolicy_selfcheck_error'], for that dry run to fail on.
+ */
+function hotspotpolicy_selfcheck_off($part)
+{
+    $path = defined('HOTSPOTPOLICY_SELFCHECK_RECORD') ? HOTSPOTPOLICY_SELFCHECK_RECORD : '/var/db/os-hotspotpolicy/selfcheck.json';
+    if ($path === '' || !is_readable($path)) {
+        return false;
+    }
+    $record = json_decode((string)@file_get_contents($path), true);
+    return is_array($record) && is_array($record['off'] ?? null) && is_array($record['off'][$part] ?? null);
+}
+
+/* selfcheck: end */
+
 function hotspotpolicy_firewall($fw)
 {
     global $config;
@@ -37,7 +57,9 @@ function hotspotpolicy_firewall($fw)
             return $fw;
         }
         $in = \OPNsense\HotspotPolicy\Rules::read($config);
-        if (!$in['enabled']) {
+        /* the self-check (scripts/hotspotpolicy/selfcheck.py) switched the policies off: no rule, until a check
+           passes */
+        if (!$in['enabled'] || hotspotpolicy_selfcheck_off('policy')) {
             return $fw;
         }
         // every rule is built before the first is registered, so one that cannot be built leaves none; a
@@ -47,6 +69,7 @@ function hotspotpolicy_firewall($fw)
             $fw->registerFilterRule($rule[0], $rule[1]);
         }
     } catch (\Throwable $e) {
+        $GLOBALS['hotspotpolicy_selfcheck_error'] = $e->getMessage();
         syslog(LOG_ERR, 'hotspotpolicy: the zone policies were left out: ' . $e->getMessage());
     }
 

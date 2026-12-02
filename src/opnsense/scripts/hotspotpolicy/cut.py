@@ -71,6 +71,9 @@ import syslog
 import threading
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import safemode                                                          # noqa: E402
+
 STATE = os.environ.get('HOTSPOTPOLICY_STATE', '/var/db/os-hotspotpolicy')
 PFCTL = os.environ.get('HOTSPOTPOLICY_PFCTL', '/sbin/pfctl')
 DNCTL = os.environ.get('HOTSPOTPOLICY_DNCTL', '/sbin/dnctl')
@@ -575,7 +578,12 @@ def line(result):
 def main(argv):
     everything = '--all' in argv[1:]
     try:
-        result = cut(everything)
+        if safemode.off('policy'):
+            # switched off by the self-check (selfcheck.py): no policy's rule is loaded, so every connection one
+            # made would look stale - nothing is cut until the policies are back
+            result = {'status': 'ok', 'cut': 0, 'notes': ['the cut: the policies are switched off by the self-check; nothing cut']}
+        else:
+            result = cut(everything)
     except Exception as error:      # a cut never fails its caller: it says what it could not do
         result = {'status': 'failed', 'errors': ['the cut stopped: %s: %s' % (type(error).__name__, error)], 'cut': 0}
     try:

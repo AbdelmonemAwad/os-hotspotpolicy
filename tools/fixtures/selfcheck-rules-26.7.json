@@ -1,0 +1,488 @@
+{
+ "rules": [
+  {
+   "conf": {
+    "#priority": 1000,
+    "#ref": "ui/hotspotpolicy",
+    "descr": "Hotspot Policy: Guests, past this firewall",
+    "direction": "in",
+    "disablereplyto": true,
+    "from": "<__captiveportal_zone_0>",
+    "interface": "opt1",
+    "label": "hsp-0-past",
+    "log": false,
+    "quick": false,
+    "tag": "hsp_0_past",
+    "to": "(self)",
+    "to_not": true,
+    "type": "match"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nmatch in on igb2 from {<__captiveportal_zone_0>} to {!(self)} tag hsp_0_past label \"hsp-0-past\" # Hotspot Policy: Guests, past this firewall\n"
+  },
+  {
+   "conf": {
+    "#priority": 1000,
+    "#ref": "ui/hotspotpolicy",
+    "descr": "Hotspot Policy: Guests, 198.51.100.0/25 marked as allowed",
+    "direction": "in",
+    "disablereplyto": true,
+    "from": "<__captiveportal_zone_0>",
+    "interface": "opt1",
+    "label": "hsp-0-to-ad0a04ea0927",
+    "log": false,
+    "quick": false,
+    "tag": "hsp_0_ad0a04ea0927",
+    "to": "198.51.100.0/25",
+    "type": "match"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nmatch in on igb2 from {<__captiveportal_zone_0>} to {198.51.100.0/25} tag hsp_0_ad0a04ea0927 label \"hsp-0-to-ad0a04ea0927\" # Hotspot Policy: Guests, 198.51.100.0/25 marked as allowed\n"
+  },
+  {
+   "conf": {
+    "#priority": 1000,
+    "#ref": "ui/hotspotpolicy",
+    "descr": "Hotspot Policy: Guests, servers marked as allowed",
+    "direction": "in",
+    "disablereplyto": true,
+    "from": "<__captiveportal_zone_0>",
+    "interface": "opt1",
+    "label": "hsp-0-to-7e6cae97810b",
+    "log": false,
+    "quick": false,
+    "tag": "hsp_0_7e6cae97810b",
+    "to": "servers",
+    "type": "match"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nmatch in on igb2 from {<__captiveportal_zone_0>} to $servers tag hsp_0_7e6cae97810b label \"hsp-0-to-7e6cae97810b\" # Hotspot Policy: Guests, servers marked as allowed\n"
+  },
+  {
+   "conf": {
+    "#priority": 1000,
+    "#ref": "ui/hotspotpolicy",
+    "descr": "Hotspot Policy: Guests, lan marked as allowed",
+    "direction": "in",
+    "disablereplyto": true,
+    "from": "<__captiveportal_zone_0>",
+    "interface": "opt1",
+    "label": "hsp-0-to-1a53e6919d2c",
+    "log": false,
+    "quick": false,
+    "tag": "hsp_0_1a53e6919d2c",
+    "to": "lan",
+    "type": "match"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nmatch in on igb2 from {<__captiveportal_zone_0>} to {(igb1:network)} tag hsp_0_1a53e6919d2c label \"hsp-0-to-1a53e6919d2c\" # Hotspot Policy: Guests, lan marked as allowed\n"
+  },
+  {
+   "conf": {
+    "#priority": 1000,
+    "#ref": "ui/hotspotpolicy",
+    "descr": "Hotspot Policy: Guests, its own segment's multicast, broadcast and link-local addresses: left to the rules after these",
+    "direction": "in",
+    "disablereplyto": true,
+    "from": "<__captiveportal_zone_0>",
+    "interface": "opt1",
+    "label": "hsp-0-local",
+    "log": false,
+    "quick": false,
+    "tag": "hsp_0_local",
+    "to": "224.0.0.0/4,255.255.255.255,(igb2:broadcast),169.254.0.0/16,ff00::/8,fe80::/10",
+    "type": "match"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nmatch in on igb2 from {<__captiveportal_zone_0>} to {224.0.0.0/4} tag hsp_0_local label \"hsp-0-local\" # Hotspot Policy: Guests, its own segment's multicast, broadcast and link-local addresses: left to the rules after these\n#debug:Gateway not allowed for block rules\nmatch in on igb2 from {<__captiveportal_zone_0>} to {255.255.255.255} tag hsp_0_local label \"hsp-0-local\" # Hotspot Policy: Guests, its own segment's multicast, broadcast and link-local addresses: left to the rules after these\n#debug:Gateway not allowed for block rules\nmatch in on igb2 from {<__captiveportal_zone_0>} to {(igb2:broadcast)} tag hsp_0_local label \"hsp-0-local\" # Hotspot Policy: Guests, its own segment's multicast, broadcast and link-local addresses: left to the rules after these\n#debug:Gateway not allowed for block rules\nmatch in on igb2 from {<__captiveportal_zone_0>} to {169.254.0.0/16} tag hsp_0_local label \"hsp-0-local\" # Hotspot Policy: Guests, its own segment's multicast, broadcast and link-local addresses: left to the rules after these\n#debug:Gateway not allowed for block rules\nmatch in on igb2 from {<__captiveportal_zone_0>} to {ff00::/8} tag hsp_0_local label \"hsp-0-local\" # Hotspot Policy: Guests, its own segment's multicast, broadcast and link-local addresses: left to the rules after these\n#debug:Gateway not allowed for block rules\nmatch in on igb2 from {<__captiveportal_zone_0>} to {fe80::/10} tag hsp_0_local label \"hsp-0-local\" # Hotspot Policy: Guests, its own segment's multicast, broadcast and link-local addresses: left to the rules after these\n"
+  },
+  {
+   "conf": {
+    "#priority": 1000,
+    "#ref": "ui/hotspotpolicy",
+    "descr": "Hotspot Policy: Guests to 198.51.100.0/25 (IPv4), limited per client",
+    "direction": "in",
+    "dn": "dnpipe (0, 10000)",
+    "from": "<__captiveportal_zone_0>",
+    "interface": "opt1",
+    "ipprotocol": "inet",
+    "label": "hsp-0-54d308769cbb",
+    "log": true,
+    "quick": true,
+    "statetype": "keep",
+    "tag": "\"hotspot_limit\"",
+    "tagged": "hsp_0_ad0a04ea0927",
+    "to": "(self)",
+    "to_not": true,
+    "type": "pass"
+   },
+   "text": "pass in log quick on igb2 inet from {<__captiveportal_zone_0>} to {!(self)} keep state tag \"hotspot_limit\" tagged hsp_0_ad0a04ea0927 dnpipe (0, 10000) label \"hsp-0-54d308769cbb\" # Hotspot Policy: Guests to 198.51.100.0/25 (IPv4), limited per client\n"
+  },
+  {
+   "conf": {
+    "#priority": 1000,
+    "#ref": "ui/hotspotpolicy",
+    "descr": "Hotspot Policy: Guests to servers (IPv4), limited per client",
+    "direction": "in",
+    "dn": "dnpipe (0, 10000)",
+    "from": "<__captiveportal_zone_0>",
+    "interface": "opt1",
+    "ipprotocol": "inet",
+    "label": "hsp-0-98540c106a4b",
+    "log": true,
+    "quick": true,
+    "statetype": "keep",
+    "tag": "\"hotspot_limit\"",
+    "tagged": "hsp_0_7e6cae97810b",
+    "to": "(self)",
+    "to_not": true,
+    "type": "pass"
+   },
+   "text": "pass in log quick on igb2 inet from {<__captiveportal_zone_0>} to {!(self)} keep state tag \"hotspot_limit\" tagged hsp_0_7e6cae97810b dnpipe (0, 10000) label \"hsp-0-98540c106a4b\" # Hotspot Policy: Guests to servers (IPv4), limited per client\n"
+  },
+  {
+   "conf": {
+    "#priority": 1000,
+    "#ref": "ui/hotspotpolicy",
+    "descr": "Hotspot Policy: Guests to servers (IPv6), limited per client",
+    "direction": "in",
+    "dn": "dnpipe (0, 10001)",
+    "from": "<__captiveportal_zone_0>",
+    "interface": "opt1",
+    "ipprotocol": "inet6",
+    "label": "hsp-0-bb9e96c05842",
+    "log": true,
+    "quick": true,
+    "statetype": "keep",
+    "tag": "\"hotspot_limit\"",
+    "tagged": "hsp_0_7e6cae97810b",
+    "to": "(self)",
+    "to_not": true,
+    "type": "pass"
+   },
+   "text": "pass in log quick on igb2 inet6 from {<__captiveportal_zone_0>} to {!(self)} keep state tag \"hotspot_limit\" tagged hsp_0_7e6cae97810b dnpipe (0, 10001) label \"hsp-0-bb9e96c05842\" # Hotspot Policy: Guests to servers (IPv6), limited per client\n"
+  },
+  {
+   "conf": {
+    "#priority": 1000,
+    "#ref": "ui/hotspotpolicy",
+    "descr": "Hotspot Policy: Guests to lan (IPv4), limited per client",
+    "direction": "in",
+    "dn": "dnpipe (0, 10000)",
+    "from": "<__captiveportal_zone_0>",
+    "interface": "opt1",
+    "ipprotocol": "inet",
+    "label": "hsp-0-b14ccd97e461",
+    "log": true,
+    "quick": true,
+    "statetype": "keep",
+    "tag": "\"hotspot_limit\"",
+    "tagged": "hsp_0_1a53e6919d2c",
+    "to": "(self)",
+    "to_not": true,
+    "type": "pass"
+   },
+   "text": "pass in log quick on igb2 inet from {<__captiveportal_zone_0>} to {!(self)} keep state tag \"hotspot_limit\" tagged hsp_0_1a53e6919d2c dnpipe (0, 10000) label \"hsp-0-b14ccd97e461\" # Hotspot Policy: Guests to lan (IPv4), limited per client\n"
+  },
+  {
+   "conf": {
+    "#priority": 1000,
+    "#ref": "ui/hotspotpolicy",
+    "descr": "Hotspot Policy: Guests to lan (IPv6), limited per client",
+    "direction": "in",
+    "dn": "dnpipe (0, 10001)",
+    "from": "<__captiveportal_zone_0>",
+    "interface": "opt1",
+    "ipprotocol": "inet6",
+    "label": "hsp-0-cb768a0e62af",
+    "log": true,
+    "quick": true,
+    "statetype": "keep",
+    "tag": "\"hotspot_limit\"",
+    "tagged": "hsp_0_1a53e6919d2c",
+    "to": "(self)",
+    "to_not": true,
+    "type": "pass"
+   },
+   "text": "pass in log quick on igb2 inet6 from {<__captiveportal_zone_0>} to {!(self)} keep state tag \"hotspot_limit\" tagged hsp_0_1a53e6919d2c dnpipe (0, 10001) label \"hsp-0-cb768a0e62af\" # Hotspot Policy: Guests to lan (IPv6), limited per client\n"
+  },
+  {
+   "conf": {
+    "#priority": 1000,
+    "#ref": "ui/hotspotpolicy",
+    "descr": "Hotspot Policy: Guests, every other destination past this firewall",
+    "direction": "in",
+    "disablereplyto": true,
+    "from": "<__captiveportal_zone_0>",
+    "interface": "opt1",
+    "label": "hsp-0-block",
+    "log": true,
+    "quick": true,
+    "tagged": "hsp_0_past",
+    "to": "(self)",
+    "to_not": true,
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in log quick on igb2 from {<__captiveportal_zone_0>} to {!(self)} tagged hsp_0_past label \"hsp-0-block\" # Hotspot Policy: Guests, every other destination past this firewall\n"
+  },
+  {
+   "conf": {
+    "#priority": 1000,
+    "#ref": "ui/hotspotpolicy",
+    "descr": "Hotspot Policy: Guests, uploads (IPv4) limited per client on their way out",
+    "direction": "out",
+    "disablereplyto": true,
+    "dn": "dnpipe 10002",
+    "interface": "",
+    "ipprotocol": "inet",
+    "label": "hsp-0-up",
+    "log": false,
+    "quick": false,
+    "received-on": "opt1",
+    "tagged": "\"hotspot_limit\"",
+    "type": "match"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nmatch out inet from {any} to {any} tagged \"hotspot_limit\" dnpipe 10002 label \"hsp-0-up\" # Hotspot Policy: Guests, uploads (IPv4) limited per client on their way out\n"
+  },
+  {
+   "conf": {
+    "#priority": 1000,
+    "#ref": "ui/hotspotpolicy",
+    "descr": "Hotspot Policy: Guests, uploads (IPv6) limited per client on their way out",
+    "direction": "out",
+    "disablereplyto": true,
+    "dn": "dnpipe 10003",
+    "interface": "",
+    "ipprotocol": "inet6",
+    "label": "hsp-0-up",
+    "log": false,
+    "quick": false,
+    "received-on": "opt1",
+    "tagged": "\"hotspot_limit\"",
+    "type": "match"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nmatch out inet6 from {any} to {any} tagged \"hotspot_limit\" dnpipe 10003 label \"hsp-0-up\" # Hotspot Policy: Guests, uploads (IPv6) limited per client on their way out\n"
+  },
+  {
+   "conf": {
+    "#priority": 1000,
+    "#ref": "ui/hotspotpolicy",
+    "descr": "Hotspot Policy: Guests, past this firewall",
+    "direction": "in",
+    "disablereplyto": true,
+    "from": "<__captiveportal_zone_0>",
+    "interface": "opt1",
+    "label": "hsp-0-past",
+    "log": false,
+    "quick": false,
+    "tag": "hsp_0_past",
+    "to": "(self)",
+    "to_not": true,
+    "type": "match"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nmatch in on igb2 from {<__captiveportal_zone_0>} to {!(self)} tag hsp_0_past label \"hsp-0-past\" # Hotspot Policy: Guests, past this firewall\n"
+  },
+  {
+   "conf": {
+    "#priority": 1000,
+    "#ref": "ui/hotspotpolicy",
+    "descr": "Hotspot Policy: Guests, 198.51.100.0/25 marked as allowed",
+    "direction": "in",
+    "disablereplyto": true,
+    "from": "<__captiveportal_zone_0>",
+    "interface": "opt1",
+    "label": "hsp-0-to-ad0a04ea0927",
+    "log": false,
+    "quick": false,
+    "tag": "hsp_0_ad0a04ea0927",
+    "to": "198.51.100.0/25",
+    "type": "match"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nmatch in on igb2 from {<__captiveportal_zone_0>} to {198.51.100.0/25} tag hsp_0_ad0a04ea0927 label \"hsp-0-to-ad0a04ea0927\" # Hotspot Policy: Guests, 198.51.100.0/25 marked as allowed\n"
+  },
+  {
+   "conf": {
+    "#priority": 1000,
+    "#ref": "ui/hotspotpolicy",
+    "descr": "Hotspot Policy: Guests, its own segment's multicast, broadcast and link-local addresses: left to the rules after these",
+    "direction": "in",
+    "disablereplyto": true,
+    "from": "<__captiveportal_zone_0>",
+    "interface": "opt1",
+    "label": "hsp-0-local",
+    "log": false,
+    "quick": false,
+    "tag": "hsp_0_local",
+    "to": "224.0.0.0/4,255.255.255.255,(igb2:broadcast),169.254.0.0/16,ff00::/8,fe80::/10",
+    "type": "match"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nmatch in on igb2 from {<__captiveportal_zone_0>} to {224.0.0.0/4} tag hsp_0_local label \"hsp-0-local\" # Hotspot Policy: Guests, its own segment's multicast, broadcast and link-local addresses: left to the rules after these\n#debug:Gateway not allowed for block rules\nmatch in on igb2 from {<__captiveportal_zone_0>} to {255.255.255.255} tag hsp_0_local label \"hsp-0-local\" # Hotspot Policy: Guests, its own segment's multicast, broadcast and link-local addresses: left to the rules after these\n#debug:Gateway not allowed for block rules\nmatch in on igb2 from {<__captiveportal_zone_0>} to {(igb2:broadcast)} tag hsp_0_local label \"hsp-0-local\" # Hotspot Policy: Guests, its own segment's multicast, broadcast and link-local addresses: left to the rules after these\n#debug:Gateway not allowed for block rules\nmatch in on igb2 from {<__captiveportal_zone_0>} to {169.254.0.0/16} tag hsp_0_local label \"hsp-0-local\" # Hotspot Policy: Guests, its own segment's multicast, broadcast and link-local addresses: left to the rules after these\n#debug:Gateway not allowed for block rules\nmatch in on igb2 from {<__captiveportal_zone_0>} to {ff00::/8} tag hsp_0_local label \"hsp-0-local\" # Hotspot Policy: Guests, its own segment's multicast, broadcast and link-local addresses: left to the rules after these\n#debug:Gateway not allowed for block rules\nmatch in on igb2 from {<__captiveportal_zone_0>} to {fe80::/10} tag hsp_0_local label \"hsp-0-local\" # Hotspot Policy: Guests, its own segment's multicast, broadcast and link-local addresses: left to the rules after these\n"
+  },
+  {
+   "conf": {
+    "#priority": 1000,
+    "#ref": "ui/hotspotpolicy",
+    "descr": "Hotspot Policy: Guests to 198.51.100.0/25 (IPv4), limited per client, inspected",
+    "direction": "in",
+    "divert-to": "8000",
+    "dn": "dnpipe (0, 10000)",
+    "from": "<__captiveportal_zone_0>",
+    "interface": "opt1",
+    "ipprotocol": "inet",
+    "label": "hsp-0-80cd33b84ab3",
+    "log": true,
+    "quick": true,
+    "statetype": "keep",
+    "tag": "\"hotspot_limit\"",
+    "tagged": "hsp_0_ad0a04ea0927",
+    "to": "(self)",
+    "to_not": true,
+    "type": "pass"
+   },
+   "text": "pass in log quick on igb2 inet from {<__captiveportal_zone_0>} to {!(self)} keep state tag \"hotspot_limit\" tagged hsp_0_ad0a04ea0927 dnpipe (0, 10000) divert-to 8000 label \"hsp-0-80cd33b84ab3\" # Hotspot Policy: Guests to 198.51.100.0/25 (IPv4), limited per client, inspected\n"
+  },
+  {
+   "conf": {
+    "#priority": 1000,
+    "#ref": "ui/hotspotpolicy",
+    "descr": "Hotspot Policy: Guests, every other destination past this firewall",
+    "direction": "in",
+    "disablereplyto": true,
+    "from": "<__captiveportal_zone_0>",
+    "interface": "opt1",
+    "label": "hsp-0-block",
+    "log": true,
+    "quick": true,
+    "tagged": "hsp_0_past",
+    "to": "(self)",
+    "to_not": true,
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in log quick on igb2 from {<__captiveportal_zone_0>} to {!(self)} tagged hsp_0_past label \"hsp-0-block\" # Hotspot Policy: Guests, every other destination past this firewall\n"
+  },
+  {
+   "conf": {
+    "#priority": 1000,
+    "#ref": "ui/hotspotpolicy",
+    "descr": "Hotspot Policy: Guests, uploads (IPv4) limited per client on their way out",
+    "direction": "out",
+    "disablereplyto": true,
+    "dn": "dnpipe 10002",
+    "interface": "",
+    "ipprotocol": "inet",
+    "label": "hsp-0-up",
+    "log": false,
+    "quick": false,
+    "received-on": "opt1",
+    "tagged": "\"hotspot_limit\"",
+    "type": "match"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nmatch out inet from {any} to {any} tagged \"hotspot_limit\" dnpipe 10002 label \"hsp-0-up\" # Hotspot Policy: Guests, uploads (IPv4) limited per client on their way out\n"
+  },
+  {
+   "conf": {
+    "#priority": 1000,
+    "#ref": "ui/hotspotpolicy",
+    "descr": "Hotspot Policy: Guests, past this firewall",
+    "direction": "in",
+    "disablereplyto": true,
+    "from": "<__captiveportal_zone_0>",
+    "interface": "opt1",
+    "label": "hsp-0-past",
+    "log": false,
+    "quick": false,
+    "tag": "hsp_0_past",
+    "to": "(self)",
+    "to_not": true,
+    "type": "match"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nmatch in on igb2 from {<__captiveportal_zone_0>} to {!(self)} tag hsp_0_past label \"hsp-0-past\" # Hotspot Policy: Guests, past this firewall\n"
+  },
+  {
+   "conf": {
+    "#priority": 1000,
+    "#ref": "ui/hotspotpolicy",
+    "descr": "Hotspot Policy: Guests, its own segment's multicast, broadcast and link-local addresses: left to the rules after these",
+    "direction": "in",
+    "disablereplyto": true,
+    "from": "<__captiveportal_zone_0>",
+    "interface": "opt1",
+    "label": "hsp-0-local",
+    "log": false,
+    "quick": false,
+    "tag": "hsp_0_local",
+    "to": "224.0.0.0/4,255.255.255.255,(igb2:broadcast),169.254.0.0/16,ff00::/8,fe80::/10",
+    "type": "match"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nmatch in on igb2 from {<__captiveportal_zone_0>} to {224.0.0.0/4} tag hsp_0_local label \"hsp-0-local\" # Hotspot Policy: Guests, its own segment's multicast, broadcast and link-local addresses: left to the rules after these\n#debug:Gateway not allowed for block rules\nmatch in on igb2 from {<__captiveportal_zone_0>} to {255.255.255.255} tag hsp_0_local label \"hsp-0-local\" # Hotspot Policy: Guests, its own segment's multicast, broadcast and link-local addresses: left to the rules after these\n#debug:Gateway not allowed for block rules\nmatch in on igb2 from {<__captiveportal_zone_0>} to {(igb2:broadcast)} tag hsp_0_local label \"hsp-0-local\" # Hotspot Policy: Guests, its own segment's multicast, broadcast and link-local addresses: left to the rules after these\n#debug:Gateway not allowed for block rules\nmatch in on igb2 from {<__captiveportal_zone_0>} to {169.254.0.0/16} tag hsp_0_local label \"hsp-0-local\" # Hotspot Policy: Guests, its own segment's multicast, broadcast and link-local addresses: left to the rules after these\n#debug:Gateway not allowed for block rules\nmatch in on igb2 from {<__captiveportal_zone_0>} to {ff00::/8} tag hsp_0_local label \"hsp-0-local\" # Hotspot Policy: Guests, its own segment's multicast, broadcast and link-local addresses: left to the rules after these\n#debug:Gateway not allowed for block rules\nmatch in on igb2 from {<__captiveportal_zone_0>} to {fe80::/10} tag hsp_0_local label \"hsp-0-local\" # Hotspot Policy: Guests, its own segment's multicast, broadcast and link-local addresses: left to the rules after these\n"
+  },
+  {
+   "conf": {
+    "#priority": 1000,
+    "#ref": "ui/hotspotpolicy",
+    "descr": "Hotspot Policy: Guests, every other destination past this firewall",
+    "direction": "in",
+    "disablereplyto": true,
+    "from": "<__captiveportal_zone_0>",
+    "interface": "opt1",
+    "label": "hsp-0-block",
+    "log": true,
+    "quick": true,
+    "tagged": "hsp_0_past",
+    "to": "(self)",
+    "to_not": true,
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in log quick on igb2 from {<__captiveportal_zone_0>} to {!(self)} tagged hsp_0_past label \"hsp-0-block\" # Hotspot Policy: Guests, every other destination past this firewall\n"
+  },
+  {
+   "conf": {
+    "#priority": 1000,
+    "descr": "Hotspot Policy: self-check sample, past this firewall",
+    "direction": "in",
+    "disablereplyto": true,
+    "from": "<__captiveportal_zone_0>",
+    "interface": "lan",
+    "label": "df6ee4de715e8bc06aad978b8b992394",
+    "log": false,
+    "quick": false,
+    "tag": "hsp_0_past",
+    "to": "(self)",
+    "to_not": true,
+    "type": "match"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nmatch in on igb1 from {<__captiveportal_zone_0>} to {!(self)} tag hsp_0_past label \"df6ee4de715e8bc06aad978b8b992394\" # Hotspot Policy: self-check sample, past this firewall\n"
+  },
+  {
+   "conf": {
+    "#priority": 1000,
+    "descr": "Hotspot Policy: self-check sample, every other destination",
+    "direction": "in",
+    "disablereplyto": true,
+    "from": "<__captiveportal_zone_0>",
+    "interface": "lan",
+    "label": "dfa844f4495c470f34ef37c602eecb09",
+    "log": true,
+    "quick": true,
+    "tagged": "hsp_0_past",
+    "to": "(self)",
+    "to_not": true,
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in log quick on igb1 from {<__captiveportal_zone_0>} to {!(self)} tagged hsp_0_past label \"dfa844f4495c470f34ef37c602eecb09\" # Hotspot Policy: self-check sample, every other destination\n"
+  },
+  {
+   "conf": {
+    "#priority": 1000,
+    "descr": "Hotspot Policy: self-check sample, uploads limited",
+    "direction": "out",
+    "disablereplyto": true,
+    "dn": "dnpipe 10002",
+    "interface": "",
+    "ipprotocol": "inet",
+    "label": "f1027d05879d8541e7389ebccdb38fd5",
+    "log": false,
+    "quick": false,
+    "tagged": "\"hotspot_limit\"",
+    "type": "match"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nmatch out inet from {any} to {any} tagged \"hotspot_limit\" dnpipe 10002 label \"f1027d05879d8541e7389ebccdb38fd5\" # Hotspot Policy: self-check sample, uploads limited\n"
+  }
+ ],
+ "written_by": "opnsense/core 26.7 Firewall classes (Plugin, FilterRule, Rule, Util): the library's rules as tools/test-render.php sets them up, and the samples of selfcheck.json"
+}

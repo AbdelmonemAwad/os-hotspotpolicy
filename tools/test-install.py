@@ -321,7 +321,9 @@ with open(os.path.join(ROOT, 'src/opnsense/mvc/app/controllers/OPNsense/HotspotP
 asked |= set(re.findall(r"->json\('(\w+)'", api))
 check('every configd action the scripts and the page\'s API ask for is in actions_hotspotpolicy.conf', (sorted(asked - actions),
       sorted(asked)), ([], ['apply', 'cut', 'cutall', 'off', 'reclaim', 'remove', 'status']))
-check('and no action there that nothing asks for', sorted(actions - asked), [])
+# the self-check's, which its README gives the owner to run by hand (configctl hotspotpolicy selfcheck)
+check('and no action there that nothing asks for', sorted(actions - asked - {'selfcheck'}), [])
+check('the self-check\'s action is there', 'selfcheck' in actions, True)
 
 print('%d of %d checks failed' % (failures, checks) if failures else '%d checks passed' % checks)
 sys.exit(1 if failures else 0)
