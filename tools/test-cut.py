@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-hotspotpolicy (https://github.com/AbdelmonemAwad/os-hotspotpolicy). Any copy, port,
+# translation or rewrite of this file, by any person or tool, must keep these lines and the
+# BSD-2-Clause licence text; removing them infringes the author's copyright.
 """scripts/hotspotpolicy/cut.py, the cut at Apply (settled point nq9), run as configd runs it with stand-ins
 for what only a firewall has: pfctl as a small program holding pf's states as this test's file holds them -
 `pfctl -vvs state` prints what is left of tools/fixtures/states-26.7.txt (as OPNsense 26.7 prints it, every
