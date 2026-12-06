@@ -15,7 +15,7 @@
 > install only this project's signed releases. Full notice: [npuforge.org/notice](https://npuforge.org/notice/).
 
 <p align="center">
-  <img alt="status: written, not released" src="https://img.shields.io/badge/status-written%2C%20not%20released-lightgrey.svg?style=flat-square">
+  <a href="https://github.com/AbdelmonemAwad/os-hotspotpolicy/releases/latest"><img alt="the newest release" src="https://img.shields.io/github/v/release/AbdelmonemAwad/os-hotspotpolicy?sort=semver&amp;style=flat-square&amp;label=release&amp;color=8250df"></a>
   <a href="https://github.com/AbdelmonemAwad/os-hotspotpolicy/actions/workflows/checks.yml"><img alt="checks on main" src="https://img.shields.io/github/actions/workflow/status/AbdelmonemAwad/os-hotspotpolicy/checks.yml?branch=main&amp;style=flat-square&amp;label=checks"></a>
   <a href="LICENSE"><img alt="licence: BSD-2-Clause" src="https://img.shields.io/badge/licence-BSD--2--Clause-blue.svg?style=flat-square"></a>
   <a href="#what-is-tested"><img alt="OPNsense 26.7" src="https://img.shields.io/badge/OPNsense-26.7-d94f00.svg?style=flat-square"></a>
@@ -27,7 +27,7 @@
 
 One policy for each captive portal zone, set on one page: the destinations its logged-in clients may reach past this firewall, how fast each of them may download and upload, and whether Suricata inspects what they send.
 
-> **Written, not released (2026-11-22).** Both parts are here: each zone's allowed destinations and
+> ~~**Written, not released (2026-11-22).**~~ **1.0.0, the first release (2026-12-02).** Both parts are here: each zone's allowed destinations and
 > its limits per client (phase 1), and inspection by Suricata, zone by zone (phase 2). Off by default.
 > Its lab ran on the second XGS 3300 and the XGS 136 on 2026-11-22, and on the XGS 136 again after the cut's
 > fix on 2026-11-30: what ran there, with its figures, is under [What is tested](#what-is-tested), and what
@@ -464,8 +464,9 @@ what they diverted in the lab on both appliances; the page's look, which is seen
 
 ## Installation
 
-It is not in the OPNsense plugin repository, so there is no `pkg install os-hotspotpolicy`, and there is
-no release yet.
+It is not in the OPNsense plugin repository, so there is no `pkg install os-hotspotpolicy`. ~~There is
+no release yet.~~ Its releases, each with its package, are under
+[Releases](https://github.com/AbdelmonemAwad/os-hotspotpolicy/releases).
 
 **From a checkout** of this repository, on the firewall, as root:
 
@@ -482,7 +483,7 @@ are kept, and a policy in force is applied again on the new code.
 `sh install/uninstall.sh` removes it as described under [What it does](#what-it-does): the configuration as
 it was before the plugin.
 
-**From a package**, once there is a release: `tools/make-package.sh` builds it on a firewall, and
+**From a package**, ~~once there is a release~~ attached to each release: `tools/make-package.sh` builds it on a firewall, and
 `release.yml` in a FreeBSD virtual machine for each release, as os-blocklists does.
 
 ## Updates
@@ -491,8 +492,9 @@ As os-blocklists: taken by hand, to this repository's **releases** - from **XGS:
 tab, where an os-xgs-npu that lists this plugin is installed, or by running
 `/usr/local/opnsense/scripts/hotspotpolicy/self-update.py` (`check` to ask). A release is installed only as
 its owner signed it (`release.json` and its Ed25519 signature, the public key in `release-keys/`), only
-forward, by the `install/install.sh` it carries. No cron entry runs it. Until the first release is
-published, a check says "no release is published yet" (status `none`), not a failure.
+forward, by the `install/install.sh` it carries. No cron entry runs it. ~~Until the first release is
+published,~~ Where no release is published, a check says "no release is published yet" (status `none`),
+not a failure.
 
 ## Where it fits
 
