@@ -30,8 +30,9 @@
 
 One policy for each captive portal zone, set on one page: the destinations its logged-in clients may reach past this firewall, how fast each of them may download and upload, and whether Suricata inspects what they send.
 
-> ~~**Written, not released (2026-11-22).**~~ **1.0.0, the first release (2026-12-02).** Both parts are here: each zone's allowed destinations and
-> its limits per client (phase 1), and inspection by Suricata, zone by zone (phase 2). Off by default.
+> **1.0.0, the first release (2026-12-02); the latest, 1.0.3 (2026-12-22).** Both parts are here: each zone's
+> allowed destinations and its limits per client (phase 1), and inspection by Suricata, zone by zone (phase 2).
+> Off by default.
 > Its lab ran on the second XGS 3300 and the XGS 136 on 2026-11-22, and on the XGS 136 again after the cut's
 > fix on 2026-11-30: what ran there, with its figures, is under [What is tested](#what-is-tested), and what
 > has not run yet under [Not yet, and why](#not-yet-and-why).
@@ -103,9 +104,9 @@ as it is and named in its policy's row, until the owner takes it back with the r
 again as the policy says. A pipe that is gone, or switched off, is left out of its rule, never named: OPNsense
 writes a rule whose pipes it cannot find without them or disables it, and a pass disabled would leave its
 destination blocked. A pipe of the plugin's no policy needs is taken out - unless one of the owner's own
-rules or queues names it, which makes it his, or it was changed by hand: then it stays as he made it, named
-in its policy's row, whether the policy, its zone or the plugin is off or its limit cleared, until he takes
-it back or deletes it. Only the removal takes it out.
+rules or queues names it, which makes it theirs, or it was changed by hand: then it stays as they made it,
+named in its policy's row, whether the policy, its zone or the plugin is off or its limit cleared, until they
+take it back or delete it. Only the removal takes it out.
 
 **Apply** makes, writes again or takes out each zone's pipes and reloads the shaper as its own page does. A
 pipe a rule would name that dummynet does not hold after it fails the Apply, and nothing more is done:
@@ -263,8 +264,8 @@ as it carries traffic.
 
 ## What is tested
 
-**On the second XGS 3300** (OPNsense 26.7.9_1, os-xgs-npu installed), 2026-11-22, from this branch, installed
-as an owner installs it - the tree piped by `git archive` to the appliance, then `install/install.sh` - before
+**On the second XGS 3300** (OPNsense 26.7.9_1, os-xgs-npu installed), 2026-11-22, from the branch of its two
+parts before the first release ([#1](https://github.com/AbdelmonemAwad/os-hotspotpolicy/pull/1), [#2](https://github.com/AbdelmonemAwad/os-hotspotpolicy/pull/2)), installed as an owner installs it - the tree piped by `git archive` to the appliance, then `install/install.sh` - before
 the cut's fix and again after it. Two portal zones on lab interfaces, one with vouchers and one click-through,
 their clients and the far end in vnet jails on the appliance for the host's path; for the coprocessor's path a
 third zone on a front port, the test PC its logged-in client and a virtual machine behind another port the far
@@ -310,11 +311,11 @@ end, the sender on that path capped at 300 Mbit/s:
   figures [above](#on-an-xgs-appliance);
 - **the removal** under a running stream: no rule, `divert-to`, pipe, section or file left, the stream cut, no
   package taken away, Intrusion Detection's settings as they were, XGS: Settings' tag left as named, as
-  described. On 2026-11-29 the files installed there were checked against the tip this branch had then, file by
-  file: the same, and the same as this tip's but for `self-update.py`; and os-xgs-npu's `verify.sh` gave 10
+  described. On 2026-11-29 the files installed there were checked against that branch's tip of the day, file by
+  file: the same, and the same as its last tip's but for `self-update.py`; and os-xgs-npu's `verify.sh` gave 10
   passed and 0 failed.
 
-**On the XGS 136** (OPNsense 26.7.9_1, os-xgs-npu installed), 2026-11-22, from this branch, installed the same
+**On the XGS 136** (OPNsense 26.7.9_1, os-xgs-npu installed), 2026-11-22, from that branch, installed the same
 way, before the cut's fix: one zone on LAN with vouchers, one on a lab interface click-through, their clients
 and the far end in vnet jails on the appliance - the host's path only:
 
@@ -337,8 +338,8 @@ and the far end in vnet jails on the appliance - the host's path only:
 - **the removal** with two policies in force, inspection on and a stream running: nothing of the plugin's
   left, the stream cut, no package taken away, Intrusion Detection's settings as they were.
 
-**On the XGS 136 again** (OPNsense 26.7.9_1, os-xgs-npu installed), 2026-11-30, after the cut's fix, from this
-branch, at its tip of the time (the code the second XGS 3300 ran after the fix; this tip's but for
+**On the XGS 136 again** (OPNsense 26.7.9_1, os-xgs-npu installed), 2026-11-30, after the cut's fix, from that
+branch at its tip of the time (the code the second XGS 3300 ran after the fix; its last tip's but for
 `self-update.py` and its test, changed after the run): the earlier install taken away with its own
 `uninstall.sh` first - nothing of it left, no package taken away - then this one installed the same way, off,
 config.xml unchanged; the same two zones and jails, the host's path only:
@@ -374,8 +375,16 @@ config.xml unchanged; the same two zones and jails, the host's path only:
 - **the removal** with two policies in force, inspection on and a stream running: no rule, `divert-to`, pipe,
   section or file left, the stream cut, no package taken away, Intrusion Detection's settings as they were.
 
-**Away from an appliance**, from this branch, on 2026-11-22 and again at its tip on 2026-11-30 - the
-checks, run under Python 3.14, PHP 8.5 and node 24 (phase 1's first on 2026-11-20):
+**Since the first release**, each release's notes say what was tried before it was published: 1.0.0, its
+behaviour test on OPNsense 26.7.10 on both appliances (2026-12-02); 1.0.1, installed on the XGS 136 and the
+second XGS 3300 (2026-12-06); 1.0.2, its self-check's new common part in place on the second XGS 3300
+(2026-12-21), the wait for configd tried with os-pimd's self-check; 1.0.3, installed on the second XGS 3300
+(2026-12-22), cron stopped while its jobs ran said after 61 seconds. From 1.0.1 on, the self-check counted
+7/7 before and after each ([releases](https://github.com/AbdelmonemAwad/os-hotspotpolicy/releases)).
+
+**Away from an appliance**, from that branch, on 2026-11-22 and again at its tip on 2026-11-30, and since
+then by the checks workflow at every change - the checks, run under Python 3.14, PHP 8.5 and node 24
+(phase 1's first on 2026-11-20); the counts below are those of the checks on main at 1.0.3 (2026-12-22):
 
 - **the rules and the pipes** - `tools/test-rules.php`, 103 checks: config.xml read as OPNsense hands it over,
   one row or many or none, the firewall's own addresses among it; a limit's bounds; each kind of destination
@@ -448,14 +457,19 @@ checks, run under Python 3.14, PHP 8.5 and node 24 (phase 1's first on 2026-11-2
   that zone, on the coprocessor with the tag named or not, nothing of it while the plugin is off, the grid's
   inspection column in each state, taking back, Apply, that nothing on the page says an upload
   limit holds and no string the GUI shows that any limit or pipe holds;
-- **the installation** - `tools/test-install.py`, 32 checks, in a temporary root: every file laid down with
+- **the installation** - `tools/test-install.py`, 33 checks, in a temporary root: every file laid down with
   its mode and taken away, the menu, nothing copied with a syntax error, Apply's order and its stop, the
   removal's order while the scripts are there, nothing done in an upgrade, every configd action asked for
   there;
 - **the self-update** - `tools/test-self-update.py`, 67 checks: os-blocklists' 45, and 22 for a repository
   with no release, said as none, not as a failure;
-- **the strings** - `tools/check-strings.py`: each of the 118 strings the GUI shows is in `source.json`, and
-  all 118 have their Arabic in opnsense-arabic;
+- **the strings** - `tools/check-strings.py`: each of the 120 strings the GUI shows is in `source.json`, and
+  all 120 have their Arabic in opnsense-arabic;
+- **the self-check** (since 2026-12-02) - `tools/test-selfcheck.py`, 21 checks: the policies' rules as
+  OPNsense 26.7 writes them passing, and failing where a pipe or a `divert-to` is dropped; pf's states read
+  as the cut reads them; the part in use only while the plugin is on; a rule left behind found; and
+  `tools/test-selfcheck-core.py`, 91 checks of the self-check's common part, written here by os-xgs-npu's
+  self-check kit;
 - **the rest** - every installed file removed by the uninstaller (`tools/check-uninstall.sh`), `php -l`,
   `py_compile` and pyflakes, `sh -n`, XML and JSON, nothing private, no Arabic in the code, the copyright
   line; and, by hand, the page kit (kit).
@@ -467,37 +481,57 @@ what they diverted in the lab on both appliances; the page's look, which is seen
 
 ## Installation
 
-It is not in the OPNsense plugin repository, so there is no `pkg install os-hotspotpolicy`. ~~There is
-no release yet.~~ Its releases, each with its package, are under
-[Releases](https://github.com/AbdelmonemAwad/os-hotspotpolicy/releases).
+It is not in the OPNsense plugin repository, so there is no `pkg install os-hotspotpolicy`. Install one of
+its signed [releases](https://github.com/AbdelmonemAwad/os-hotspotpolicy/releases):
 
-**From a checkout** of this repository, on the firewall, as root:
+- **From XGS: Updates**, where [os-xgs-npu](https://github.com/AbdelmonemAwad/os-xgs-npu) is installed: its
+  *Plugins* tab lists the plugin with its latest release, and **Install** takes that release only as signed
+  with the project's release key, and runs the installer it carries.
+- **By hand**, anywhere else: take three files of the latest release - `os-hotspotpolicy-<tag>.tar.gz`,
+  `release.json` and `release.json.sig` - and the release key's public half, `xgs-release-key-13ed7f86.pub`,
+  from this repository's `src/opnsense/scripts/hotspotpolicy/release-keys/` (its fingerprint is on
+  [Is your copy official?](https://npuforge.org/official/#signed-releases)). In the folder that holds them,
+  as root:
 
-```sh
-sh install/install.sh
-```
+  ```sh
+  openssl pkeyutl -verify -pubin -inkey xgs-release-key-13ed7f86.pub -rawin -in release.json -sigfile release.json.sig
+  sha256 os-hotspotpolicy-<tag>.tar.gz
+  tar -xzf os-hotspotpolicy-<tag>.tar.gz -C /root
+  sh /root/os-hotspotpolicy-<tag>/install/install.sh
+  ```
 
-It checks the PHP with `php -l` and the Python with `py_compile` before anything is copied, copies `src/`
-onto `/usr/local`, puts the page in the menu (`place-menu.sh`: XGS with os-xgs-npu, Services: Captive
-Portal without) and runs the page's Apply: off by default, so nothing is registered and no pipe is made
-until it is turned on in Settings and applied. Safe to run again: the settings in config.xml and the pipes
-are kept, and a policy in force is applied again on the new code.
+  Run the last two lines only when OpenSSL answers "Signature Verified Successfully" and `sha256` prints the
+  digest that `release.json` gives as `sha256` - the checks an update makes.
+- **From the release's package**, `os-hotspotpolicy-<version>.pkg`, with `pkg add`. The release key does
+  not sign the package; GitHub signs it as a file of the release, and
+  `gh release verify-asset <tag> os-hotspotpolicy-<version>.pkg -R AbdelmonemAwad/os-hotspotpolicy` checks
+  it. `release.yml` builds it in a FreeBSD virtual machine for each release, as os-blocklists does.
 
-`sh install/uninstall.sh` removes it as described under [What it does](#what-it-does): the configuration as
-it was before the plugin.
+The installer checks the PHP with `php -l` and the Python with `py_compile` before anything is copied,
+copies `src/` onto `/usr/local`, puts the page in the menu (`place-menu.sh`: XGS with os-xgs-npu, Services:
+Captive Portal without) and runs the page's Apply: off by default, so nothing is registered and no pipe is
+made until it is turned on in Settings and applied. Safe to run again: the settings in config.xml and the
+pipes are kept, and a policy in force is applied again on the new code.
 
-**From a package**, ~~once there is a release~~ attached to each release: `tools/make-package.sh` builds it on a firewall, and
-`release.yml` in a FreeBSD virtual machine for each release, as os-blocklists does.
+Installed by its installer, it is removed by the `install/uninstall.sh` in the tree of the release
+installed, `sh /root/os-hotspotpolicy-<tag>/install/uninstall.sh`; installed from the package, by
+`pkg delete os-hotspotpolicy`. Either removes it as described under [What it does](#what-it-does): the
+configuration as it was before the plugin.
+
+### Building from main (development, unsigned)
+
+`main` is not a release, and nothing signs it. To try it, from a checkout of this repository, on the
+firewall, as root: `sh install/install.sh`, removed again by `sh install/uninstall.sh`; or build a package
+from the checkout with `tools/make-package.sh`.
 
 ## Updates
 
 As os-blocklists: taken by hand, to this repository's **releases** - from **XGS: Updates**, its *Plugins*
-tab, where an os-xgs-npu that lists this plugin is installed, or by running
+tab, where an os-xgs-npu that lists this plugin is installed (0.2.0-alpha.2 or later), or by running
 `/usr/local/opnsense/scripts/hotspotpolicy/self-update.py` (`check` to ask). A release is installed only as
 signed with the project's release key (`release.json` and its Ed25519 signature, the public key in `release-keys/`), only
-forward, by the `install/install.sh` it carries. No cron entry runs it. ~~Until the first release is
-published,~~ Where no release is published, a check says "no release is published yet" (status `none`),
-not a failure.
+forward, by the `install/install.sh` it carries. No cron entry runs it. Where no release is published, a
+check says "no release is published yet" (status `none`), not a failure.
 
 ## Where it fits
 
