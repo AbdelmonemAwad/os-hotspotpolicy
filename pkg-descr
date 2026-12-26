@@ -25,6 +25,11 @@ the tag named. Off by default.
 Plugin Changelog
 ================
 
+1.0.4
+
+* Self-check: only what breaks the policies in place switches them off;
+  the page says so
+
 1.0.3
 
 * The self-check sees cron stopped while jobs it had started still run:
