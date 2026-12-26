@@ -45,8 +45,9 @@ rm -rf /usr/local/opnsense/mvc/app/models/OPNsense/HotspotPolicy
 rm -rf /usr/local/opnsense/mvc/app/controllers/OPNsense/HotspotPolicy
 rm -rf /usr/local/opnsense/mvc/app/views/OPNsense/HotspotPolicy
 rm -rf /usr/local/opnsense/mvc/app/library/OPNsense/HotspotPolicy
-# Apply's records
+# Apply's records and its lock
 rm -rf /var/db/os-hotspotpolicy
+rm -f /var/run/hotspotpolicy-apply.lock
 service configd restart > /dev/null
 # PHP keeps them in its own temporary directory on 26.7 (/var/lib/php/tmp); /tmp is where they were
 rm -f /var/lib/php/tmp/opnsense_menu_cache.xml /var/lib/php/tmp/opnsense_acl_cache.json \

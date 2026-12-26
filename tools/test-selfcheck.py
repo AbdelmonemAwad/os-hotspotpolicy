@@ -14,9 +14,11 @@ switches off, with stand-ins and no OPNsense; the common part is tools/test-self
   - the policies' rules and the dry run's samples as opnsense/core 26.7's own Firewall classes wrote them
     (tools/fixtures/selfcheck-rules-26.7.json): the common judgement and judge_rules() find nothing wrong -
     no safe mode on a sound firewall - and a pipe or a divert-to dropped is found;
-  - states-read on pf's states as OPNsense 26.7 prints them (tools/fixtures/states-26.7.txt), and on states
-    without an id, an origif or a rule's label;
-  - in use while the plugin is on; switch() reloads the filter; residue() a rule left;
+  - states-read, a warning, on pf's states as OPNsense 26.7 prints them (tools/fixtures/states-26.7.txt), on states
+    without an id, an origif or a rule's label, and on those of a redirect's own rule, which has none;
+  - only the class the rules are registered with is a condition of theirs, what an Apply alone uses is not;
+  - in use while the plugin is on, and not told where the configuration cannot be read; switch() reloads the
+    filter, and one that was not done is an error; residue() a rule left;
   - cut.py cuts nothing while the policies are off;
   - with PHP: the hook registers no rule while they are off, its rules with the record not read, and keeps
     what it caught for the dry run.
@@ -68,26 +70,60 @@ with open(os.path.join(ROOT, 'tools', 'fixtures', 'states-26.7.txt'), encoding='
     STATES = handle.read()
 core.pf_states_text = lambda limit=core.STATE_LINES: STATES
 ok(selfcheck.states_read() == '', 'pf\'s states as 26.7 prints them are read as the cut reads them')
+core.pf_states_text = lambda limit=core.STATE_LINES: STATES.replace(' <- ', ' <= ', 1)
+ok('not understood' in selfcheck.states_read(), 'a state whose first line the cut cannot read fails')
 core.pf_states_text = lambda limit=core.STATE_LINES: '\n'.join(l for l in STATES.splitlines() if 'creatorid' not in l) + '\n'
 ok('an id' in selfcheck.states_read(), 'states without an id fail')
 core.pf_states_text = lambda limit=core.STATE_LINES: '\n'.join(l for l in STATES.splitlines() if 'origif' not in l) + '\n'
 ok('origif' in selfcheck.states_read(), 'states without the interface they were made on fail')
 core.pf_states_text = lambda limit=core.STATE_LINES: STATES.replace(', rlabel ', ', label ')
 ok('rlabel' in selfcheck.states_read(), 'states without their rule\'s label fail')
+REDIRECTED = ('all tcp 192.0.2.1:5140 (192.0.2.1:514) <- 192.0.2.2:53152       ESTABLISHED:ESTABLISHED\n'
+              '   [3376892468 + 28800] wscale 7  [2332743853 + 65664] wscale 7\n'
+              '   age 09:24:13, expires in 23:59:09, 570:569 pkts, 30308:29596 bytes, rule 2\n'
+              '   id: 24eb2e6b00000000 creatorid: b9df8e51\n'
+              '   origif: oxmgmt0\n')
+core.pf_states_text = lambda limit=core.STATE_LINES: REDIRECTED
+ok(selfcheck.states_read() == '', 'the only state a redirect\'s own, whose rule has no label: nothing to say of labels')
+core.pf_states_text = lambda limit=core.STATE_LINES: REDIRECTED + STATES.replace(', rlabel ', ', label ')
+ok('rlabel' in selfcheck.states_read(), 'beside states of rules that have one and do not show it: said')
 core.pf_states_text = lambda limit=core.STATE_LINES: None
 ok(selfcheck.states_read() == 'pfctl could not be run', 'pfctl not run: failed')
+ok({cid: part for cid, part, _f, _e in core.CHECKS} == {'states-read': None}, 'states-read is of no part: a warning')
+with open(os.path.join(ROOT, 'selfcheck.json'), encoding='utf-8') as handle:
+    ok(json.load(handle)['contract'] == {'classes:OPNsense\\Firewall\\Plugin': 'policy',
+                                         'classes:OPNsense\\TrafficShaper\\TrafficShaper': 'policy', 'templates:*': 'policy'},
+       'what the rules in place rest on, their pipes among it, switches the policies off')
+rests = {(line['section'], line['entry']) for line in core.data()['opnsense'] if line['part'] == 'policy'}
+ok({('templates', 'OPNsense/Shaper'), ('templates', 'OPNsense/IPFW'), ('classes', 'OPNsense\\TrafficShaper\\TrafficShaper')} <= rests
+   and not [entry for section, entry in rests if section == 'configd'], 'what an Apply alone uses switches no policy off (%s)' % sorted(rests))
 
 # ------------------------------------------------------------------------- in use, switch, residue
 config = os.path.join(WORK, 'config.xml')
 for on in ('1', '0'):
     with open(config, 'w') as h:
         h.write('<opnsense><OPNsense><HotspotPolicy><general><enabled>%s</enabled></general></HotspotPolicy></OPNsense></opnsense>' % on)
-    selfcheck.CONFIG = config
+    core.CONFIG = config
     ok(selfcheck.in_use() == {'policy': on == '1'}, 'in use exactly while the plugin is on (%s)' % on)
-ran = []
-core.run = lambda argv, timeout=60, **kw: ran.append(argv)
+with open(config, 'w') as h:
+    h.write('<opnsense><OPNsense>')
+try:
+    told = selfcheck.in_use()
+except core.Unlooked as e:
+    told = str(e)
+ok('cannot be read' in told, 'a configuration cut short: not told, and not taken for off')
+ran, answer = [], ['OK\n']
+core.run = lambda argv, timeout=60, **kw: ran.append(argv) or subprocess.CompletedProcess(argv, 0, answer[0], '')
+core.RULES = core.RULES_ERROR = os.path.join(WORK, 'none')
 selfcheck.switch('policy', True)
-ok(ran == [[core.CONFIGCTL, 'filter', 'reload', 'skip_alias']], 'switch(): the filter reloaded')
+ok(ran == [[core.CONFIGCTL, '-w', str(core.CONFIGD_WAIT), 'filter', 'reload', 'skip_alias']], 'switch(): the filter reloaded')
+answer[0], core.TRY_AGAIN = 'Error (1)\n', 0
+del ran[:]
+try:
+    said = selfcheck.switch('policy', False)
+except RuntimeError as e:
+    said = str(e)
+ok(len(ran) == core.TRIES and 'filter reload skip_alias: Error (1)' in str(said), 'a reload that was not done: tried again, then an error')
 core.rules_debug_has = lambda marker, path=None: marker == '# Hotspot Policy: '
 ok(selfcheck.residue('policy'), 'a rule left in the ruleset is a residue')
 core.rules_debug_has = lambda marker, path=None: False

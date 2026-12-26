@@ -23,8 +23,9 @@
  * inspected zone's traffic past this firewall is dropped while Suricata does not run); whether pf diverts
  * each zone now, read from its rules and not from config.xml, since Intrusion Detection's own Apply does not
  * reload the filter: a zone whose rules still divert while Intrusion Detection is off or in another mode
- * reaches nothing past this firewall, and one turned on is not inspected before the next Apply; and the
- * last Apply and cut.
+ * reaches nothing past this firewall, and one turned on is not inspected before the next Apply; whether the
+ * self-check (selfcheck.py) has the policies switched off - none is then in force, and none waits for an
+ * Apply, which would register nothing; and the last Apply and cut.
  *
  * Nothing here writes but the system log, when something stops it. One JSON answer, exit 0.
  */
@@ -80,6 +81,12 @@ if ($status === 0) {
     }
 }
 $ready = Rules::inspection($in) === null;
+/* the policies as the self-check has them, by its record: 'off', 'late' while switching them, off or on again, is
+   not done yet, null while they are on */
+$record = json_file($state . '/selfcheck.json') ?? [];
+$switched = !$in['enabled'] ? null :
+    (is_array($record['due'] ?? null) && array_key_exists('policy', $record['due']) ? 'late' :
+    (is_array($record['off'] ?? null) && is_array($record['off']['policy'] ?? null) ? 'off' : null));
 /* the zones whose built passes are diverted: a policy whose destinations are all IPv6 has none */
 $wants = [];
 foreach ($built['rules'] as $rule) {
@@ -117,6 +124,14 @@ $counts = ['policies' => count($in['policies']), 'in_force' => 0, 'clients' => 0
 $tables = [];
 foreach ($in['policies'] as $policy) {
     $b = $built['policies'][$policy['uuid']];
+    if (
+        $switched !== null && in_array($b['state'], ['in_force', 'empty'], true) &&
+        ($held === null ? $switched === 'off' : empty($held[(string)$b['zoneid']]))
+    ) {
+        /* the self-check holds it and pf has no rule of it: not in force, and nothing an Apply would change */
+        $b['state'] = 'held';
+        $b['inspect'] = null;
+    }
     $zone = $in['zones'][$policy['zone']] ?? null;
     $entry = [
         'uuid' => $policy['uuid'],
@@ -133,7 +148,7 @@ foreach ($in['policies'] as $policy) {
     ];
     $want = in_array($b['state'], ['in_force', 'empty'], true) ? $b['labels'] : [];
     $now = $held === null || $b['zoneid'] === null ? null : array_keys($held[(string)$b['zoneid']] ?? []);
-    if ($now !== null && in_array($b['state'], ['in_force', 'empty', 'plugin_off', 'off'], true)) {
+    if ($now !== null && in_array($b['state'], ['in_force', 'empty', 'plugin_off', 'off', 'held'], true)) {
         sort($want);
         sort($now);
         $entry['applied'] = $want === $now && !isset($pending[$policy['uuid']]);
@@ -161,8 +176,7 @@ foreach ($in['policies'] as $policy) {
     if ($entry['inspect'] === 'diverting') {
         $counts['diverting']++;
     }
-    if (in_array($b['state'], ['in_force', 'empty'], true)) {
-        $counts['in_force']++;
+    if (in_array($b['state'], ['in_force', 'empty', 'held'], true)) {
         $table = '__captiveportal_zone_' . $b['zoneid'];
         if (!array_key_exists($table, $tables)) {
             $tables[$table] = null;
@@ -176,6 +190,9 @@ foreach ($in['policies'] as $policy) {
         }
         $entry['clients'] = $tables[$table];
         $counts['clients'] += (int)$tables[$table];
+    }
+    if (in_array($b['state'], ['in_force', 'empty'], true)) {
+        $counts['in_force']++;
         if (is_int(Rules::kbit($policy['download'])) || is_int(Rules::kbit($policy['upload']))) {
             $counts['limits']++;
         }
@@ -222,6 +239,7 @@ echo json_encode([
     'xgs' => ['installed' => $installed, 'flow_tag' => $flowTag,
         'named' => $installed && $in['tag'] !== '' && $flowTag === $in['tag']],
     'zones' => $enabledZones,
+    'selfcheck' => $switched,
     'ids' => ['enabled' => $in['ids']['enabled'], 'mode' => $in['ids']['mode'], 'ready' => $ready,
         'running' => $running],
     'pf' => $held !== null,

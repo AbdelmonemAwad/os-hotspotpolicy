@@ -121,7 +121,7 @@ function ajaxCall(url, data, cb) { calls.push('POST ' + url); cb(answers[url] ||
 function saveFormToEndpoint(url, form, cb) { calls.push('SAVE ' + url + ' ' + form); cb(); }
 function mapDataToFormUI(map) { calls.push('MAP ' + Object.values(map).join(' ')); return { done: function (fn) { fn(); } }; }
 const BootstrapDialog = { TYPE_WARNING: 'warning', confirm: function (o) { dialogs.push(o.title); o.callback(true); } };
-const QUIET = ['hp-off', 'hp-alone', 'hp-kept', 'hp-untagged', 'hp-notag', 'hp-upload', 'hp-pending', 'hp-byhand', 'hp-orphans',
+const QUIET = ['hp-held', 'hp-off', 'hp-alone', 'hp-kept', 'hp-untagged', 'hp-notag', 'hp-upload', 'hp-pending', 'hp-byhand', 'hp-orphans',
     'hp-pf', 'hp-ids', 'hp-diverting', 'hp-suricata', 'hp-inspect-start', 'hp-inspect-kept'];
 function cards() {
     return ((elements['hp-cards'] || { kids: [] }).kids).map(function (c) {
@@ -166,6 +166,11 @@ out.nolimit = show(patch({ xgs: { installed: true, flow_tag: '', named: false },
 out.upload = show(patch({ counts: Object.assign({}, base.counts, { uploads: 1 }) }));
 out.pending = show(patch({ counts: Object.assign({}, base.counts, { pending: 1 }) }));
 out.byhand = show(patch({ orphans: 2, pf: false, counts: Object.assign({}, base.counts, { by_hand: 2 }) }));
+['off', 'late'].forEach(function (how) {
+    out['held_' + how] = show(patch({ selfcheck: how, counts: Object.assign({}, base.counts, { in_force: 0, limits: 0 }),
+        policies: [Object.assign({}, base.policies[0], { state: 'held' }), base.policies[1]] }));
+    out['held_' + how].cell = g.options.formatters.state({}, { uuid: 'u1' });
+});
 out.failed = show(patch({ last: { apply: { at: 1763640000, mode: 'apply', status: 'failed' }, cut: null } }));
 out.never = show(patch({ last: { apply: null, cut: null } }));
 const inspecting = Object.assign({}, base.counts, { inspected: 1, inspect_waits: 0 });
@@ -293,6 +298,13 @@ check('os-xgs-npu, no policy with a limit: no fifth card, no line about the tag'
 check('an upload limit in force: the line that says upload limits are not measured yet',
       ('hp-upload' in out['upload']['quiet'], 'hp-upload' in out['on']['quiet']), (True, False))
 check('changes saved and not applied: said', 'hp-pending' in out['pending']['quiet'], True)
+check('the policies switched off by the self-check, or the switch not done yet: said in a line above the tabs, none in force, the '
+      'policy off in the grid and nothing waiting for Apply',
+      [[out['held_' + how]['quiet'].get('hp-held', '')[:60], sorted(out['held_' + how]['quiet']), out['held_' + how]['cards'][0][:3],
+        out['held_' + how]['cell']] for how in ('off', 'late')],
+      [[said, ['hp-alone', 'hp-held'], ['warn', 'Policies in force', '0'], '<span class="text-warning">off</span>'] for said in
+       ('Zone policies: switched off by the self-check: something it ', 'Zone policies: not yet switched off, or on again, by the sel')])
+check('the line lies above the tabs', 0 < TEXT.find('id="hp-held"') < TEXT.find('id="maintabs"'), True)
 check('pipes changed by hand: the card amber with its count, the line; pipes no policy needs, pf\'s rules unread: said',
       (out['byhand']['cards'][2][:3], sorted(out['byhand']['quiet'])),
       (['warn', 'Pipes changed by hand', '2'], ['hp-alone', 'hp-byhand', 'hp-orphans', 'hp-pf']))

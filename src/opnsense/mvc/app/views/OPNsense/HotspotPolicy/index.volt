@@ -79,6 +79,14 @@
         }
         /* KIT-JS-END */
 
+        /* a part the self-check has switched off (selfcheck.py), or whose switch is not done yet: said above the tabs,
+           whichever is open */
+        function say_held(target, part, how) {
+            $(target).text(!how ? '' : plain(part) + ': ' + plain(how === 'late' ?
+                "{{ lang._('not yet switched off, or on again, by the self-check: something it relies on in OPNsense changed. It is tried every hour, and at the next boot or update; until then it may be as it was.') }}" :
+                "{{ lang._('switched off by the self-check: something it relies on in OPNsense changed. It is switched on again when a later check passes: every hour, and at the next boot or update.') }}")).toggle(!!how);
+        }
+
         /* the last status read, and each policy's entry of it by its uuid */
         let status = null;
         let entries = {};
@@ -87,6 +95,7 @@
             'in_force': "{{ lang._('in force') }}",
             'plugin_off': "{{ lang._('off') }}",
             'off': "{{ lang._('off') }}",
+            'held': "{{ lang._('off') }}",
             'zone_missing': "{{ lang._('its zone is no longer there') }}",
             'zone_off': "{{ lang._('its zone is off') }}",
             'zone_no_rules': "{{ lang._('nothing registered: its zone has Disable firewall rules set') }}",
@@ -135,6 +144,7 @@
                 entries[p.uuid] = p;
             });
             const $cards = $('#hp-cards').empty();
+            say_held('#hp-held', "{{ lang._('Zone policies') }}", data && data.selfcheck);
             if (!data || !data.counts) {
                 $cards.append(card('bad', 'fa-wifi', "{{ lang._('Hotspot Policy') }}", "{{ lang._('Status could not be read.') }}",
                     data && data.errors ? data.errors.join(' ') : ''));
@@ -405,6 +415,7 @@
     <span id="hp-inspect-kept" style="display: none;"><span id="hp-inspect-kept-help" class="hidden" data-for="help_for_page"></span></span>
 </div>
 
+<div id="hp-held" class="alert alert-warning" role="alert" style="display: none; margin: 0 0 10px;"></div>
 <ul class="nav nav-tabs" data-tabs="tabs" id="maintabs">
     <li class="active"><a data-toggle="tab" href="#policies">{{ lang._('Policies') }}</a></li>
     <li><a data-toggle="tab" href="#settings">{{ lang._('Settings') }}</a></li>

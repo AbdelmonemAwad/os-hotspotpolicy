@@ -423,7 +423,7 @@ then by the checks workflow at every change - the checks, run under Python 3.14,
   dynamic one, `dnpipe (0, 10000) divert-to 8000` on an inspected IPv4 pass,
   its IPv6 pass with the tag and no `divert-to`, `tag "hotspot_limit" ... divert-to 8000` on one without a
   limit, no mark and no block diverted;
-- **Apply and the page's status** - `tools/test-apply.php`, 47 checks: `apply.php` and `status.php` with
+- **Apply and the page's status** - `tools/test-apply.php`, 48 checks: `apply.php` and `status.php` with
   stand-ins of OPNsense's models, configd, pfctl and dnctl - four pipes made and recorded, saved once, the
   shaper reloaded, Apply again changing nothing, a limit changed in place, a pipe by hand kept and taken
   back, kept while its policy is off, a limit cleared out of the model with its numbers left for after the
@@ -435,7 +435,8 @@ then by the checks workflow at every change - the checks, run under Python 3.14,
   Suricata running, not running or not known through a stand-in pgrep that is asked only when a policy wants
   inspection, not known while pf's rules cannot be read, and a zone pf still diverts after Intrusion
   Detection is turned off or out of Divert mode - asked or no longer asked - said as closed and counted, never
-  as waiting; Apply's note for a policy whose inspection waits;
+  as waiting; Apply's note for a policy whose inspection waits; the policies switched off by the self-check:
+  none in force, none waiting for an Apply, as pf's rules show it while the switch is not done yet;
 - **the cut** - `tools/test-cut.py`, 39 checks: pf's states as OPNsense 26.7 prints them
   (`tools/fixtures/states-26.7.txt`, every address a documentation one) held by a stand-in pfctl that kills
   them as pf does, `-M` among it; the firewall's addresses and broadcast ones from ifconfig; each kind of
@@ -451,8 +452,8 @@ then by the checks workflow at every change - the checks, run under Python 3.14,
 - **the page's API** - `tools/test-mvc.php`, 26 checks: Apply's order, nothing after a failed first step,
   the grid's fields with inspection among them, taking back with its id quoted, a save that cannot touch a policy's record of its pipes, an answer that is
   no object;
-- **the page's script** - `tools/test-page.py`, 42 checks, under node with a stand-in jQuery: the cards and
-  the fifth, each quiet line, the formatters, the inspection card - Suricata running, not running, not known,
+- **the page's script** - `tools/test-page.py`, 44 checks, under node with a stand-in jQuery: the cards and
+  the fifth, each quiet line, the self-check's above the tabs, the formatters, the inspection card - Suricata running, not running, not known,
   waiting for Divert mode or for the next Apply, red for a zone still diverted - and its lines, the red one for
   that zone, on the coprocessor with the tag named or not, nothing of it while the plugin is off, the grid's
   inspection column in each state, taking back, Apply, that nothing on the page says an upload
@@ -463,12 +464,13 @@ then by the checks workflow at every change - the checks, run under Python 3.14,
   there;
 - **the self-update** - `tools/test-self-update.py`, 67 checks: os-blocklists' 45, and 22 for a repository
   with no release, said as none, not as a failure;
-- **the strings** - `tools/check-strings.py`: each of the 120 strings the GUI shows is in `source.json`, and
-  all 120 have their Arabic in opnsense-arabic;
-- **the self-check** (since 2026-12-02) - `tools/test-selfcheck.py`, 21 checks: the policies' rules as
+- **the strings** - `tools/check-strings.py`: each of the 123 strings the GUI shows is in `source.json`, and
+  all 123 have their Arabic in opnsense-arabic;
+- **the self-check** (since 2026-12-02) - `tools/test-selfcheck.py`, 28 checks: the policies' rules as
   OPNsense 26.7 writes them passing, and failing where a pipe or a `divert-to` is dropped; pf's states read
-  as the cut reads them; the part in use only while the plugin is on; a rule left behind found; and
-  `tools/test-selfcheck-core.py`, 91 checks of the self-check's common part, written here by os-xgs-npu's
+  as the cut reads them, a warning; the part in use only while the plugin is on; a filter reload that was not
+  done tried again, then an error; a rule left behind found; and
+  `tools/test-selfcheck-core.py`, 264 checks of the self-check's common part, written here by os-xgs-npu's
   self-check kit;
 - **the rest** - every installed file removed by the uninstaller (`tools/check-uninstall.sh`), `php -l`,
   `py_compile` and pyflakes, `sh -n`, XML and JSON, nothing private, no Arabic in the code, the copyright
@@ -545,13 +547,23 @@ At boot, after every update of OPNsense and after every install or update of the
 what it relies on in OPNsense as it is on this firewall now: the files, classes, methods, configd actions and
 templates its `contract.json` names, and what its own checks read (`configctl hotspotpolicy selfcheck` runs it by
 hand). Where something of a part no longer holds, that part alone is switched off - the rest of the plugin
-and the traffic go on - and OPNsense's status, the bell in its header, names it until a later check passes
-again: within the hour, at the next boot or after the next update. Each part switched off is an error line in
-the system log under `hotspotpolicy`, which os-xgs-npu's problem reporter sends, keeps or leaves as its owner chose.
+and the traffic go on - and OPNsense's status, the bell in its header, names it, where it is in use, until a
+later check passes again: within the hour, at the next boot or after the next update. Each part in use that is
+switched off is an error line in the system log under `hotspotpolicy`, which os-xgs-npu's problem reporter sends,
+keeps or leaves as its owner chose.
 
 | Part | Switched off | What it looks at |
 |---|---|---|
-| Zone policies | No rule of a zone's policy is registered, and Apply's cut cuts nothing: the zones' clients are decided by the captive portal's own rules and the owner's, as before the plugin. | The policies' rules as OPNsense's own classes write them (each mark, pass and block still on its zone's interface and table, with its pipe and its inspection), pf's states read as the cut reads them, and the firewall, shaper and IPFW classes, templates and configd actions the policies use. |
+| Zone policies | No rule of a zone's policy is registered, and Apply's cut cuts nothing: the zones' clients are decided by the captive portal's own rules and the owner's, as before the plugin. The page says so above its tabs, and shows no policy in force. | The policies' rules as OPNsense's own classes write them (each mark, pass and block still on its zone's interface and table, with its pipe and its inspection), the firewall class they are registered with, and the Traffic Shaper, which loads their pipes at every start of the filter: its class, and its and IPFW's templates. |
+
+Also looked at, each a warning in the system log that switches nothing off: pf's states read as the cut at
+Apply reads them (`states-read`), and what an Apply alone uses of OPNsense's: the actions that write
+the shaper's and IPFW's templates and reload them, and the filter's reload.
+
+What cannot be looked at for a while - a library of PHP's or Python's left out in the middle of an
+update, the firewall short of memory or room - is no failure: every part stays as it is, on or off,
+a line in the system log says so, and the next hour looks again. What still fails after three hours of that,
+with the library still left out, has failed.
 
 The self-checks of all the plugins installed look one after another, never all at once. The record of the
 last one is `/var/db/os-hotspotpolicy/selfcheck.json`. It cannot see what no file and no command shows - how OPNsense

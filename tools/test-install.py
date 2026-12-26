@@ -43,6 +43,7 @@ MENU = '/usr/local/opnsense/mvc/app/models/OPNsense/HotspotPolicy/Menu/Menu.xml'
 XGS = '/usr/local/opnsense/mvc/app/models/OPNsense/XGS/Menu/Menu.xml'
 HOOK = '/usr/local/etc/inc/plugins.inc.d/hotspotpolicy.inc'
 STATE = '/var/db/os-hotspotpolicy'
+LOCK = '/var/run/hotspotpolicy-apply.lock'
 CACHES = ['/var/lib/php/tmp/opnsense_menu_cache.xml', '/var/lib/php/tmp/opnsense_acl_cache.json',
           '/tmp/opnsense_menu_cache.xml', '/tmp/opnsense_acl_cache.json']
 COMMIT = '0123456789abcdef0123456789abcdef01234567'
@@ -85,7 +86,8 @@ class Box:
             path = os.path.join(self.repo, script)
             text = open(path, encoding='utf-8').read()
             # a path where one starts, not one inside another (/var/lib/php/tmp/ holds /tmp/ too)
-            text = re.sub(r'(?<![\w/.-])(/usr/local/|/var/lib/php/tmp/|/tmp/opnsense_|/var/db/os-hotspotpolicy)',
+            text = re.sub(r'(?<![\w/.-])(/usr/local/|/var/lib/php/tmp/|/tmp/opnsense_|/var/db/os-hotspotpolicy'
+                          r'|/var/run/hotspotpolicy)',
                           lambda m: self.fake + m.group(1), text)
             text = text.replace('cp -R "${HERE}/src/" ', 'cp -R "${HERE}/src/." ')
             with open(path, 'w', encoding='utf-8', newline='\n') as handle:
@@ -253,13 +255,14 @@ with tempfile.TemporaryDirectory() as tmp:
     # uninstall.sh: the plugin off, the filter, the cut, its pipes and settings out, while its files are there
     os.remove(box.fake + XGS)
     box.write(box.fake + STATE + '/apply.json', '{}')
+    box.write(box.fake + LOCK, '')
     os.makedirs(box.fake + '/usr/local/opnsense/scripts/hotspotpolicy/__pycache__', exist_ok=True)
     box.forget()
     rc, out = box.run('install/uninstall.sh')
     calls = box.called()
     check('uninstall.sh: the plugin off, the filter without its rules, every connection of its rules cut, its pipes and '
           'settings out - each while the hook and the scripts are there', calls[:4], REMOVE)
-    check('uninstall.sh: nothing of the plugin left - files, state, menu', box.plugin_files(), [])
+    check('uninstall.sh: nothing of the plugin left - files, state, lock, menu', box.plugin_files(), [])
     check('uninstall.sh: then configd and the filter, without the hook', calls[4:],
           ['service configd restart', 'configctl filter reload skip_alias hook=no'])
     check('uninstall.sh: what the removal could not take out said as it was answered', (rc, out.strip().splitlines()[-1]),
@@ -307,9 +310,11 @@ with tempfile.TemporaryDirectory() as tmp:
     for path in source_files():
         os.remove(box.fake + path)
     box.write(box.fake + STATE + '/apply.json', '{}')
+    box.write(box.fake + LOCK, '')
     box.forget()
     rc, out = box.run('pkg/post-deinstall.sh')
-    check('post-deinstall.sh: nothing of the plugin left - the menu file, Python\'s caches, Apply\'s records', box.plugin_files(), [])
+    check('post-deinstall.sh: nothing of the plugin left - the menu file, Python\'s caches, Apply\'s records and its lock',
+          box.plugin_files(), [])
     check('post-deinstall.sh: configd, then the filter without the hook', box.called('service') + box.called('configctl'),
           ['service configd restart', 'configctl filter reload skip_alias hook=no'])
 
