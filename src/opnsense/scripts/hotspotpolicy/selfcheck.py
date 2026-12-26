@@ -18,27 +18,31 @@ THE PART. "policy": the zones' policies - the rules plugins.inc.d/hotspotpolicy.
 OPNsense\\HotspotPolicy\\Rules: marks, passes with their pipes and inspection, the block of the rest) and the
 cut at Apply (cut.py). Off, the hook registers no rule and cut.py cuts nothing: the zones' clients are decided
 by the captive portal's own rules and the owner's, as before the plugin; the pipes stay in the Traffic Shaper.
+Only what the rules in place rest on switches them off: OPNsense's firewall class, and its Traffic Shaper, which
+loads their pipes at every start of the filter from what its template wrote - a rule whose pipe is not there drops
+what it passes. What an Apply alone uses - the actions that write the shaper's and IPFW's templates and reload
+them, the filter's reload, and pf's states as the cut reads them - is a warning: the rules that are loaded go on
+deciding.
 
 ITS CHECKS, beside the common ones (opnsense-policy, rules-render):
   judge_rules   the dry run's rules beyond the common judgement: a rule given a pipe written with it (dnpipe),
                 one given inspection written with its divert-to - a pipe dropped is a limit gone, a divert
                 dropped an inspection gone
-  states-read   pf's states read as the cut reads them (cut.header(), STATE_ID, ORIGIF, RLABEL): each state's
-                first line, its id and the interface it was made on; and the rule labels pf keeps in them,
-                by which the cut finds what a policy's pass made
+  states-read   a warning, of no part: pf's states read as the cut reads them (cut.header(), STATE_ID, ORIGIF,
+                RLABEL): each state's first line, its id and the interface it was made on; and the rule labels
+                pf keeps in them, by which the cut finds what a policy's pass made
 
 Never fails its caller: prints one JSON object and exits 0 (selfcheck_core.main()).
 """
 import os
 import re
 import sys
-import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import selfcheck_core as core                                            # noqa: E402
-import cut                                                               # noqa: E402
 
-CONFIG = '/conf/config.xml'
+cut = core.own('cut')
+
 MARKER = '# Hotspot Policy: '
 
 
@@ -56,9 +60,11 @@ def judge_rules(rules, dry):
     return out
 
 
-@core.check('states-read', 'policy')
+@core.check('states-read', None)
 def states_read():
-    """A sample of pfctl -vvs state read as the cut reads it."""
+    """A sample of pfctl -vvs state read as the cut reads it. A state with a translated end, in brackets on its first
+    line, may be a redirect's own (rdr pass): its rule number is that redirect's, which OPNsense gives no label.
+    os-xgs-npu's for the coprocessor's log lines is one, and on a firewall just started the only one there."""
     text = core.pf_states_text()
     if text is None:
         return 'pfctl could not be run'
@@ -73,24 +79,20 @@ def states_read():
         return '%d of %d states without an id the cut can give pfctl -k' % (len(no_id), len(blocks))
     if not any(cut.ORIGIF.match(line) for b in blocks for line in b[1:]):
         return 'no state says the interface it was made on (origif): the cut cannot tell a zone\'s client'
-    ruled = [b for b in blocks if any(re.search(r'\brule \d+', line) for line in b[1:])]
-    if ruled and not any(cut.RLABEL.search(line) for b in ruled for line in b[1:]):
+    ruled = [b for b in blocks if '(' not in b[0] and any(re.search(r'\brule \d+', line) for line in b[1:])]
+    if ruled and not any(cut.RLABEL.search(line) for b in blocks for line in b[1:]):
         return 'no state keeps its rule\'s label (rlabel): the cut cannot find what a policy\'s pass made'
     return ''
 
 
 def in_use():
-    try:
-        root = ET.parse(CONFIG).getroot()
-    except (OSError, ET.ParseError):
-        return {}
-    return {'policy': (root.findtext('OPNsense/HotspotPolicy/general/enabled') or '0').strip() == '1'}
+    return {'policy': (core.config().findtext('OPNsense/HotspotPolicy/general/enabled') or '0').strip() == '1'}
 
 
 def switch(part, now_off):
     """The filter reloaded: the hook reads the record."""
     if part == 'policy':
-        core.run([core.CONFIGCTL, 'filter', 'reload', 'skip_alias'], timeout=300)
+        core.configctl('filter', 'reload', 'skip_alias')
 
 
 def residue(part):

@@ -33,8 +33,9 @@ rmdir /usr/local/opnsense/mvc/app/models/OPNsense/HotspotPolicy/Menu /usr/local/
 rm -f /var/lib/php/tmp/opnsense_menu_cache.xml /tmp/opnsense_menu_cache.xml
 
 # Nor what Python compiles beside a script it imports, which would keep the scripts' directory; nor
-# Apply's records in /var/db. The plugin's directories go once empty.
+# Apply's records in /var/db and its lock. The plugin's directories go once empty.
 rm -rf /usr/local/opnsense/scripts/hotspotpolicy/__pycache__ /var/db/os-hotspotpolicy
+rm -f /var/run/hotspotpolicy-apply.lock
 for d in /usr/local/opnsense/scripts/hotspotpolicy /usr/local/opnsense/mvc/app/library/OPNsense/HotspotPolicy; do
 	[ -d "${d}" ] && find "${d}" -depth -type d -empty -delete 2> /dev/null
 done

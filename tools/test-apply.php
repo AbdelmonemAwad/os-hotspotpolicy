@@ -490,6 +490,24 @@ check($status['status'] === 'ok' && $status['enabled'] === true && $p['state'] =
 check($status['xgs'] === ['installed' => true, 'flow_tag' => 'hotspot_limit', 'named' => true] && $status['counts']['limits'] === 1 &&
     $status['counts']['uploads'] === 1 && $status['last']['cut'] === ['at' => 1763640000, 'cut' => 3],
     'status: the tag named in XGS: Settings, one policy with limits and one with an upload limit, the last cut');
+/* the self-check: the policies switched off, their rules out of pf - none in force, none waiting for an Apply, the zone's
+   clients still counted; the switch not done yet, off or on again: by what pf holds */
+$rules = file_get_contents($tmp . '/rules');
+$seen = [];
+foreach (
+    [[['off' => ['policy' => ['since' => 1]]], ''], [['off' => ['policy' => ['since' => 1]], 'due' => ['policy' => 1]], $rules],
+        [['off' => [], 'due' => ['policy' => 1]], ''], [['off' => []], $rules]] as list($record, $loaded)
+) {
+    file_put_contents($tmp . '/state/selfcheck.json', json_encode($record));
+    file_put_contents($tmp . '/rules', $loaded);
+    $s = run_script('status.php', $applied['config'])['answer'];
+    $seen[] = [$s['selfcheck'], $s['policies'][0]['state'], $s['policies'][0]['applied'], $s['counts']['in_force'],
+        $s['counts']['pending'], $s['counts']['limits'], $s['counts']['clients']];
+}
+check($seen === [['off', 'held', true, 0, 0, 0, 3], ['late', 'in_force', true, 1, 0, 1, 3], ['late', 'held', true, 0, 0, 0, 3],
+    [null, 'in_force', true, 1, 0, 1, 3]], 'status: the policies switched off by the self-check, the switch due with their rules ' .
+    'still in pf, due on again without them, on - said as each is - ' . json_encode($seen));
+unlink($tmp . '/state/selfcheck.json');
 $saved = $applied['config'];
 $saved['OPNsense']['HotspotPolicy']['policies']['policy'][0]['destinations'] = '198.51.100.0/24';
 $p = run_script('status.php', $saved)['answer']['policies'][0];

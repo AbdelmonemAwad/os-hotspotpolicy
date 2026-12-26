@@ -279,27 +279,27 @@
   },
   {
    "entry": "filter reload skip_alias",
-   "part": "policy",
+   "part": null,
    "section": "configd"
   },
   {
    "entry": "ipfw reload",
-   "part": "policy",
+   "part": null,
    "section": "configd"
   },
   {
    "entry": "shaper reload",
-   "part": "policy",
+   "part": null,
    "section": "configd"
   },
   {
    "entry": "template reload OPNsense/IPFW",
-   "part": "policy",
+   "part": null,
    "section": "configd"
   },
   {
    "entry": "template reload OPNsense/Shaper",
-   "part": "policy",
+   "part": null,
    "section": "configd"
   },
   {

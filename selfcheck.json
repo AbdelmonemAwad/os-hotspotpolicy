@@ -10,20 +10,15 @@
   "policy": {
    "name": "the zone policies",
    "label": "Zone policies",
-   "off": "No rule of a zone's policy is registered, and Apply's cut cuts nothing: the zones' clients are decided by the captive portal's own rules and the owner's, as before the plugin.",
-   "looks": "The policies' rules as OPNsense's own classes write them (each mark, pass and block still on its zone's interface and table, with its pipe and its inspection), pf's states read as the cut reads them, and the firewall, shaper and IPFW classes, templates and configd actions the policies use."
+   "off": "No rule of a zone's policy is registered, and Apply's cut cuts nothing: the zones' clients are decided by the captive portal's own rules and the owner's, as before the plugin. The page says so above its tabs, and shows no policy in force.",
+   "looks": "The policies' rules as OPNsense's own classes write them (each mark, pass and block still on its zone's interface and table, with its pipe and its inspection), the firewall class they are registered with, and the Traffic Shaper, which loads their pipes at every start of the filter: its class, and its and IPFW's templates."
   }
  },
+ "warnings": "Also looked at, each a warning in the system log that switches nothing off: pf's states read as the cut at\nApply reads them (`states-read`), and what an Apply alone uses of OPNsense's: the actions that write\nthe shaper's and IPFW's templates and reload them, and the filter's reload.",
  "contract": {
   "classes:OPNsense\\Firewall\\Plugin": "policy",
   "classes:OPNsense\\TrafficShaper\\TrafficShaper": "policy",
-  "configd:filter reload skip_alias": "policy",
-  "configd:ipfw reload": "policy",
-  "configd:shaper reload": "policy",
-  "configd:template reload OPNsense/IPFW": "policy",
-  "configd:template reload OPNsense/Shaper": "policy",
-  "templates:*": "policy",
-  "captiveportal:*": "policy"
+  "templates:*": "policy"
  },
  "skip": [
   "files:/usr/local/opnsense/mvc/app/views/layout_partials/base_bootgrid_table.volt",
