@@ -25,6 +25,10 @@ the tag named. Off by default.
 Plugin Changelog
 ================
 
+1.0.5
+
+* Apply keeps what another page saves meanwhile, and says what failed
+
 1.0.4
 
 * What an Apply alone uses of OPNsense's is a warning, and the policies
