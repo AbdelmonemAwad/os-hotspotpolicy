@@ -28,7 +28,8 @@
  * hold after the reload fails the Apply, so the page reloads no filter; a refusal of the models saves
  * nothing; --off switches the plugin off; --remove takes out every pipe of its own and the plugin's own
  * section, and leaves one the owner's rules name; a bad id for --reclaim is refused; a save that fails or a
- * configuration that cannot be read stops it with one JSON answer that says why, exit 0. And status.php: each
+ * configuration that cannot be read stops it with one JSON answer that says why, exit 0; config.xml is locked
+ * before anything of it is read, so what another page saves meanwhile is still there. And status.php: each
  * policy in force or why not, applied or not against pf's labels, its clients from the zone's table, its
  * pipes changed by hand, the tag against XGS: Settings', the last Apply; inspection as pf's rules hold it - on
  * once pf diverts the zone, at the next Apply while it does not yet, still diverting and so closed when
@@ -79,11 +80,31 @@ namespace OPNsense\Core {
             if (self::$me === null) {
                 self::$me = new self();
                 self::$me->data = json_decode(file_get_contents(getenv("TEST_CONFIG")), true);
+                /* another page saves right after this process met the configuration */
+                if (getenv("TEST_OTHER_SAVES")) {
+                    $other = self::$me->data;
+                    $other["interfaces"]["opt9"] = ["if" => "igb9"];
+                    file_put_contents(getenv("TEST_CONFIG"), json_encode($other));
+                }
             }
             return self::$me;
         }
+        /* as OPNsense has it: the lock, then the file read again */
+        public function lock($reload = true)
+        {
+            $this->log("lock");
+            if ($reload) {
+                $this->data = json_decode(file_get_contents(getenv("TEST_CONFIG")), true);
+            }
+            return $this;
+        }
+        public function log($what)
+        {
+            file_put_contents(getenv("TEST_LOG"), $what . "\n", FILE_APPEND);
+        }
         public function toArray()
         {
+            $this->log("read");
             if (getenv("TEST_THROW_READ")) {
                 throw new \RuntimeException("the configuration cannot be read");
             }
@@ -94,6 +115,7 @@ namespace OPNsense\Core {
         }
         public function object()
         {
+            $this->log("read");
             if ($this->root === null) {
                 $this->root = (object)["OPNsense" => (object)(isset($this->data["OPNsense"]["HotspotPolicy"]) ?
                     ["HotspotPolicy" => true] : [])];
@@ -107,7 +129,7 @@ namespace OPNsense\Core {
             }
             $this->toArray();
             file_put_contents(getenv("TEST_CONFIG"), json_encode($this->data));
-            file_put_contents(getenv("TEST_LOG"), "save\n", FILE_APPEND);
+            $this->log("save");
         }
     }
     class Backend
@@ -115,7 +137,8 @@ namespace OPNsense\Core {
         public function configdRun($event)
         {
             file_put_contents(getenv("TEST_LOG"), "configd " . $event . "\n", FILE_APPEND);
-            return in_array($event, ["shaper reload", "ipfw reload"], true) ? (getenv("TEST_RELOAD") ?: "OK") . "\n" : "OK";
+            $said = json_decode((string)getenv("TEST_RELOAD"), true);
+            return ($said[$event] ?? "OK") . "\n";
         }
     }
 }
@@ -200,6 +223,7 @@ namespace OPNsense\TrafficShaper {
         public function __construct()
         {
             $c = \OPNsense\Core\Config::getInstance();
+            $c->log("read");
             $this->pipes = (object)["pipe" => new \OPNsense\Test\Rows(\OPNsense\Test\rows($c->data["OPNsense"]["TrafficShaper"]["pipes"]["pipe"] ?? ""),
                 ["number" => "", "enabled" => "1", "bandwidth" => "", "bandwidthMetric" => "Kbit", "queue" => "",
                 "mask" => "none", "buckets" => "", "scheduler" => "", "codel_enable" => "0", "codel_target" => "",
@@ -237,6 +261,7 @@ namespace OPNsense\HotspotPolicy {
         public function __construct()
         {
             $c = \OPNsense\Core\Config::getInstance();
+            $c->log("read");
             $this->general = new \OPNsense\Test\Node($c->data["OPNsense"]["HotspotPolicy"]["general"]);
             $this->policies = (object)["policy" => new \OPNsense\Test\Rows(\OPNsense\Test\rows($c->data["OPNsense"]["HotspotPolicy"]["policies"]["policy"] ?? ""), [])];
         }
@@ -374,6 +399,14 @@ $pipes = pipes_of($changed['config']);
 check([$pipes[0]['number'], $pipes[0]['bandwidth'], $pipes[1]['bandwidth'], $pipes[2]['bandwidth']] === ['10000', '50', '50', '5'] &&
     count($changed['answer']['changes']) === 2, 'a limit changed: its two pipes written again in place, the same numbers');
 
+$said = ['template reload OPNsense/Shaper' => 'ERR', 'template reload OPNsense/IPFW' => ''];
+$said['ipfw reload'] = 'Error (1)';
+$stuck = run_script('apply.php', $faster, [], ['TEST_RELOAD' => json_encode($said)]);
+$ok = $stuck['answer']['status'] === 'ok' && $changed['answer']['warnings'] === [];
+$ok = $ok && $stuck['answer']['warnings'] === ['template reload OPNsense/Shaper: ERR',
+    'template reload OPNsense/IPFW: no answer', 'ipfw reload: Error (1)'];
+check($ok, 'each part of the shaper\'s reload that did not answer OK: said, with its answer - ' . $stuck['raw']);
+
 $edited = $changed['config'];
 $edited['OPNsense']['TrafficShaper']['pipes']['pipe'][2]['delay'] = '30';
 $kept = run_script('apply.php', $edited);
@@ -471,6 +504,17 @@ check(!isset($removed['config']['OPNsense']['HotspotPolicy']) && array_map(funct
     json_encode($removed['answer']));
 check(json_decode(file_get_contents($tmp . '/state/apply.json'), true)['expected'] === [],
     '--remove: no rule of the plugin\'s expected after it');
+
+/* what is saved is the whole configuration, so it is locked before anything of it is read: what another page
+   saved in between is still there, and what one saves later waits for this save */
+foreach (['Apply' => [], '--off' => ['--off'], '--remove' => ['--remove']] as $what => $args) {
+    $both = run_script('apply.php', $what === 'Apply' ? base() : $first['config'], $args, ['TEST_OTHER_SAVES' => '1']);
+    $steps = array_values(array_intersect($both['log'], ['lock', 'read', 'save']));
+    $ok = ($both['config']['interfaces']['opt9'] ?? null) === ['if' => 'igb9'] && in_array('save', $steps, true);
+    check($ok, $what . ': what another page saved after this one began is kept - ' . json_encode($steps));
+    $ok = array_slice($steps, 0, 2) === ['lock', 'read'] && count(array_keys($steps, 'lock')) === 1;
+    check($ok, $what . ': locked once, before anything is read');
+}
 
 /* --- status.php ------------------------------------------------------------------------------------- */
 

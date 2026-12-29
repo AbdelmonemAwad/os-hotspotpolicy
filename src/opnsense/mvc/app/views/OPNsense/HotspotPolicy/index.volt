@@ -199,7 +199,7 @@
             $('#hp-alone').toggle(on && !xgs.installed);
             $('#hp-kept').toggle(on && !!xgs.installed && !!xgs.named && c.limits > 0);
             $('#hp-kept-help').text(plain(
-                "{{ lang._('os-xgs-npu is installed: the connections of a zone with a limit carry the tag %s, which XGS: Settings names in Never offloaded by a rule\'s tag, so they stay with the host, where pf\'s pipes see them. In the lab on an XGS 3300 a download through a 20 Mbit/s limit kept to 19.4 Mbit/s; uploads are not measured yet.') }}"
+                "{{ lang._('os-xgs-npu is installed: the connections of a zone with a limit carry the tag %s, which XGS: Settings names in Never offloaded by a rule\'s tag, so they stay with the host, where pf\'s pipes see them. In the lab on an XGS 3300 a download through a 20 Mbit/s limit kept to 19.4 Mbit/s, an upload through a 10 Mbit/s limit to 9.7.') }}"
             ).replace('%s', data.tag));
             $('#hp-untagged').toggle(on && !!xgs.installed && !xgs.named && !!data.tag && c.limits > 0).text(plain(
                 "{{ lang._('os-xgs-npu is installed and XGS: Settings does not name the tag %s in Never offloaded by a rule\'s tag: a connection the coprocessor takes over leaves its limit behind. Name it there; this plugin never changes XGS: Settings.') }}"
@@ -216,7 +216,7 @@
             $('#hp-inspect-start').toggle(on && c.inspected > 0 && !!xgs.installed && !xgs.named);
             $('#hp-inspect-kept').toggle(on && c.inspected > 0 && !!xgs.installed && !!xgs.named);
             $('#hp-inspect-kept-help').text(plain(
-                "{{ lang._('Inspected zones\' connections carry the tag %s too, which XGS: Settings names, so they stay with the host, where Suricata sees them whole; not measured with this plugin yet.') }}"
+                "{{ lang._('Inspected zones\' connections carry the tag %s too, which XGS: Settings names, so they stay with the host, where Suricata sees them whole.') }}"
             ).replace('%s', data.tag));
         }
 
@@ -343,16 +343,26 @@
             refresh();
         });
 
-        /* what Apply did, a line a change, under the button it was asked from */
+        /* what Apply did, a line a change, under the button it was asked from: the cut's own lines with it - what
+           it could not read, rules pf did not come to hold - and in red where a step was not done or no answer
+           came */
         function said($result, data) {
-            const lines = (data && data.changes ? data.changes : []).concat(data && data.notes ? data.notes : [])
-                .concat(data && data.warnings ? data.warnings : []).concat(data && data.errors ? data.errors : []);
-            const cut = data && data.cut && data.cut.status === 'ok' ? data.cut.cut : null;
-            if (cut) {
-                lines.push(count(cut) + ' ' + "{{ lang._('connections cut') }}");
+            const ok = !!data && data.status === 'ok';
+            const cut = (data && data.cut) || {};
+            const lines = [];
+            $.each([data || {}, cut], function (i, part) {
+                $.each(['changes', 'notes', 'warnings', 'errors'], function (k, list) {
+                    if (Array.isArray(part[list])) {
+                        lines.push.apply(lines, part[list]);
+                    }
+                });
+            });
+            if (cut.status === 'ok' && cut.cut) {
+                lines.push(count(cut.cut) + ' ' + "{{ lang._('connections cut') }}");
             }
-            $result.attr('class', data && data.status === 'ok' ? 'text-muted' : 'alert alert-danger')
-                .text(plain(lines.length ? lines.join(' · ') : "{{ lang._('Nothing to change.') }}")).show();
+            $result.attr('class', ok ? 'text-muted' : 'alert alert-danger')
+                .text(plain(lines.length ? lines.join(' · ') : (ok ? "{{ lang._('Nothing to change.') }}" :
+                    "{{ lang._('No answer could be read.') }}"))).show();
         }
 
         /* Apply: the pipes, the filter, the cut (reconfigure); from Settings the settings saved first */
@@ -403,7 +413,7 @@
     <span id="hp-kept" style="display: none;"><span id="hp-kept-help" class="hidden" data-for="help_for_page"></span></span>
     <span id="hp-untagged" class="text-danger" style="display: none;"></span>
     <span id="hp-notag" class="text-danger" style="display: none;">{{ lang._('No tag is set in Settings: on the coprocessor a limited connection leaves its limit behind.') }}</span>
-    <span id="hp-upload" class="text-warning" style="display: none;">{{ lang._('Upload limits are not measured yet through an XGS appliance\'s ports: an upload through such a limit stopped after its first second while the limit acted where the upload comes in; it now acts on the upload\'s way out of this firewall.') }}</span>
+    <span id="hp-upload" style="display: none;"><span class="hidden" data-for="help_for_page">{{ lang._('An upload limit acts on the upload\'s way out of this firewall. A client\'s download sends its acknowledgements through the same pipe, so while it downloads and uploads at once both run below their limits: about 13 of 20 Mbit/s down and 8.5 of 10 up in the lab on an XGS 136.') }}</span></span>
     <span id="hp-pending" class="text-warning" style="display: none;">{{ lang._('Changes are saved that are not applied yet: Apply puts them in force.') }}</span>
     <span id="hp-byhand" class="text-warning" style="display: none;">{{ lang._('Pipes changed by hand in Firewall: Shaper are kept as they are and named in their policy\'s row, until its command takes them back.') }}</span>
     <span id="hp-orphans" class="text-warning" style="display: none;">{{ lang._('Pipes of this plugin\'s that no policy needs any more are in Firewall: Shaper: Apply takes them out.') }}</span>
@@ -436,7 +446,7 @@
             {{ lang._('Each limit is per client: pipes in Firewall: Shaper with this plugin\'s origin, a download and an upload pipe for IPv4 and for IPv6, each client\'s address a queue of its own. Each Apply reloads the filter, and os-xgs-npu then takes every connection out of the coprocessor; each goes back to it as it carries traffic.') }}
         </div>
         <div class="hidden text-muted hp-note" data-for="help_for_policies">
-            {{ lang._('Inspection hands a zone\'s IPv4 traffic past this firewall to Suricata through its own rules, in Intrusion Detection\'s Divert (IPS) mode: each zone on its own, and Intrusion Detection\'s settings as you set them. IPv6 is not inspected: pf\'s divert of it is not measured yet, so it passes as without inspection. Intrusion Detection\'s own Apply does not load these rules again: after you turn it on or off or change its mode, Apply here. Suricata\'s alerts and blocks are on its own pages, Services: Intrusion Detection. Turning inspection on or off cuts the zone\'s connections at Apply, so each opens again under the new rules.') }}
+            {{ lang._('Inspection hands a zone\'s IPv4 traffic past this firewall to Suricata through its own rules, in Intrusion Detection\'s Divert (IPS) mode: each zone on its own, and Intrusion Detection\'s settings as you set them. IPv6 is not inspected: the plugin\'s rules do not hand it over yet, so it passes as without inspection. Intrusion Detection\'s own Apply does not load these rules again: after you turn it on or off or change its mode, Apply here. Suricata\'s alerts and blocks are on its own pages, Services: Intrusion Detection. Turning inspection on or off cuts the zone\'s connections at Apply, so each opens again under the new rules.') }}
         </div>
         <table id="grid-policies" class="table table-condensed table-hover table-striped" data-editDialog="DialogPolicy">
             <thead>

@@ -40,7 +40,7 @@ class ServiceController extends ApiControllerBase
     /**
      * The settings saved put into the firewall, in this order: each zone's pipes made, written or taken out
      * and the shaper reloaded (apply.php); the filter reloaded, so the hook registers each zone's rules as
-     * saved; then the connections a changed policy no longer allows cut (cut.py, settled point nq9). When the
+     * saved; then the connections a changed policy no longer allows cut (cut.py). When the
      * first step failed - a pipe a rule would name that dummynet does not hold, or the models refused a
      * change - nothing more is done: the rules in force stay as they were.
      */
@@ -53,8 +53,8 @@ class ServiceController extends ApiControllerBase
     }
 
     /**
-     * One policy's pipes that were changed by hand taken back - made again as the plugin makes them (nq7:
-     * only when the owner asks) - and then the rest of an Apply.
+     * One policy's pipes that were changed by hand taken back - made again as the plugin makes them (only
+     * when the owner asks) - and then the rest of an Apply.
      */
     public function reclaimAction($uuid = null)
     {
@@ -68,13 +68,27 @@ class ServiceController extends ApiControllerBase
         return $this->carry($this->json('reclaim', [$uuid]));
     }
 
+    /**
+     * The rest of an Apply, once its first step is done. The filter's reload answers "OK", or "Error" and its
+     * program's status, or nothing where configd did not answer: without the "OK" pf may still have the rules
+     * of before, and the answer says so. The cut is made all the same: it looks for the new rules itself, and
+     * where they do not come - pf refused them, of which the reload says nothing - it cuts no more than what
+     * rules that are gone made, and says "settled" false. An Apply with a step that was not done has failed.
+     */
     private function carry(array $result)
     {
         if (($result['status'] ?? '') !== 'ok') {
             return $result;
         }
-        (new Backend())->configdRun('filter reload skip_alias');
+        $reload = trim((string)(new Backend())->configdRun('filter reload skip_alias'));
         $result['cut'] = $this->json('cut');
+        if (strpos($reload, 'OK') !== 0) {
+            $result['status'] = 'failed';
+            $result['errors'][] = trim(gettext('Filter reload did not finish.') . ' ' . $reload);
+        }
+        if (($result['cut']['status'] ?? '') !== 'ok' || ($result['cut']['settled'] ?? true) === false) {
+            $result['status'] = 'failed';
+        }
         return $result;
     }
 }

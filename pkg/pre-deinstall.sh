@@ -12,8 +12,7 @@
 # Run by pkg(8) before the files of os-hotspotpolicy are removed. The scripts that cut its connections
 # and take out its pipes and settings are packaged files: by post-deinstall they are gone. So, as
 # install/uninstall.sh does it: the plugin switched off in config.xml, the filter reloaded without its
-# rules, every connection its rules made cut, then its pipes and its own section of config.xml taken out
-# (settled point nq11b).
+# rules, every connection its rules made cut, then its pipes and its own section of config.xml taken out.
 #
 # pkg runs the old package's pre-deinstall in an upgrade too, where nothing is to go: the policies, the
 # pipes and the rules stay, and the new package's post-install applies them with the new code.

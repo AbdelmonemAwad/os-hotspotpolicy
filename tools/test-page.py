@@ -15,19 +15,20 @@ script asks of it - os-quota's harness.
 
 What is checked: the cards for a status that cannot be read, the plugin off, policies in force with their
 clients, pipes changed by hand and the last Apply, failed or not; the fifth card where os-xgs-npu is
-installed and a policy has a limit - the tag named in XGS: Settings or not, with phase 0's figure; each quiet
-line shown when it should be and only then - off, without os-xgs-npu, the tag named or not or none, the upload
-limits not measured, changes not applied, pipes by hand, pipes no policy needs, pf's rules unread - and the tag
-written into its line as text; inspection (phase 2): its card - zones pf hands to Suricata, whether it runs,
+installed and a policy has a limit - the tag named in XGS: Settings or not, with the lab's figure; each quiet
+line shown when it should be and only then - off, without os-xgs-npu, the tag named or not or none, how an upload
+limit acts, changes not applied, pipes by hand, pipes no policy needs, pf's rules unread - and the tag
+written into its line as text; inspection: its card - zones pf hands to Suricata, whether it runs,
 waiting for Intrusion Detection in Divert mode or for the next Apply, or a zone still diverted while it is not -
 and its lines: waiting, a zone still diverted and closed until Apply, Suricata not running and what that drops,
 on the coprocessor only a connection's start seen unless the tag is named, the tag named; the grid's
 formatters - the destinations and those left out, escaped, each limit, each inspection, each state with the
 clients, what is not applied and the pipes changed by hand; taking a policy's pipes
 back, asked first, then the API with the row's id, what it did said, the page read again; Apply from each tab,
-with what was cut; every formatter the grid's columns name defined, every element the script looks for by id
-on the page; and that nothing on the page says an upload limit holds, nor any string the GUI shows that a
-limit or a pipe holds - the lines without os-xgs-npu and with the tag named saying it is not measured yet.
+with what was cut, what the cut could not do, a step that failed and an answer that did not come, those in red;
+every formatter the grid's columns name defined, every element the script looks for by id on the page; and that
+nothing on the page says an upload limit holds, nor any string the GUI shows that a limit or a pipe holds: they
+give what the lab measured, and only the line for a firewall without os-xgs-npu says that is not measured yet.
 
     python3 tools/test-page.py"""
 import html
@@ -117,7 +118,7 @@ $.each = function (o, fn) { if (Array.isArray(o)) { o.forEach(function (v, i) { 
 $.map = function (a, fn) { const out = []; $.each(a, function (k, v) { const r = fn(v, k); if (r !== null && r !== undefined) { out.push(r); } }); return out; };
 const document = {}, window = { location: { hash: '' } }, history = { pushState: function () {} };
 function ajaxGet(url, data, cb) { calls.push('GET ' + url); cb(answers[url]); }
-function ajaxCall(url, data, cb) { calls.push('POST ' + url); cb(answers[url] || { status: 'ok' }); }
+function ajaxCall(url, data, cb) { calls.push('POST ' + url); cb(url in answers ? answers[url] : { status: 'ok' }); }
 function saveFormToEndpoint(url, form, cb) { calls.push('SAVE ' + url + ' ' + form); cb(); }
 function mapDataToFormUI(map) { calls.push('MAP ' + Object.values(map).join(' ')); return { done: function (fn) { fn(); } }; }
 const BootstrapDialog = { TYPE_WARNING: 'warning', confirm: function (o) { dialogs.push(o.title); o.callback(true); } };
@@ -246,6 +247,20 @@ calls.length = 0;
 answers['/api/hotspotpolicy/service/reconfigure'] = { status: 'failed', errors: ['pipe 10000 is not in dummynet'] };
 elements['applyAct'].onclick.call(elements['applyAct']);
 out.apply_settings = { calls: calls.slice(), result: elements['hp-result'].txt, cls: elements['hp-result'].attrs['class'] };
+/* what the cut says of itself; no answer, and a call that failed, which OPNsense hands over as the request itself */
+function says(answer) {
+    answers['/api/hotspotpolicy/service/reconfigure'] = answer;
+    elements['applyPoliciesAct'].onclick.call(elements['applyPoliciesAct']);
+    return [elements['hp-policies-result'].attrs['class'], elements['hp-policies-result'].txt];
+}
+const step = { status: 'ok', changes: [], notes: [], warnings: [], errors: [] };
+out.says = [
+    says(Object.assign({}, step, { cut: { status: 'ok', cut: 0, notes: [] } })),
+    says(Object.assign({}, step, { cut: { status: 'ok', cut: 3, notes: ['the release in hardware failed'] } })),
+    says(Object.assign({}, step, { status: 'failed', cut: { status: 'ok', cut: 1, settled: false, notes: ['pf did not hold the rules'] } })),
+    says(Object.assign({}, step, { status: 'failed', errors: ['Filter reload did not finish. Error (1)'],
+        cut: { status: 'failed', errors: ['the states could not be read'], cut: 0 } })),
+    says(undefined), says({ status: 500, readyState: 4 }), says({ status: 'failed' })];
 console.log(JSON.stringify(out));
 '''
 
@@ -285,7 +300,7 @@ check('os-xgs-npu with the tag named: a fifth card, kept with the host, and the 
       (out['named']['cards'][4], list(out['named']['quiet']), 'tag hotspot_limit, which XGS: Settings names' in
        out['named']['quiet'].get('hp-kept', '')),
       (['ok', 'Limits in hardware', 'kept with the host', 'XGS: Settings names the tag hotspot_limit'], ['hp-kept'], True))
-check('os-xgs-npu, the tag not named: the fifth card says the limits do not hold, with phase 0\'s figure; the line asks for '
+check('os-xgs-npu, the tag not named: the fifth card says the limits do not hold, with the lab\'s figure; the line asks for '
       'the tag by its name and says the plugin never changes XGS: Settings',
       (out['unnamed']['cards'][4], list(out['unnamed']['quiet']),
        'does not name the tag hotspot_limit' in out['unnamed']['quiet'].get('hp-untagged', ''),
@@ -295,7 +310,7 @@ check('os-xgs-npu, the tag not named: the fifth card says the limits do not hold
 check('os-xgs-npu, no tag set: said', list(out['notag']['quiet']), ['hp-notag'])
 check('os-xgs-npu, no policy with a limit: no fifth card, no line about the tag', (len(out['nolimit']['cards']),
                                                                                    list(out['nolimit']['quiet'])), (4, []))
-check('an upload limit in force: the line that says upload limits are not measured yet',
+check('an upload limit in force: the line that says how it acts',
       ('hp-upload' in out['upload']['quiet'], 'hp-upload' in out['on']['quiet']), (True, False))
 check('changes saved and not applied: said', 'hp-pending' in out['pending']['quiet'], True)
 check('the policies switched off by the self-check, or the switch not done yet: said in a line above the tabs, none in force, the '
@@ -324,13 +339,13 @@ check('inspection asked, Intrusion Detection not in Divert mode: the card amber,
       (['warn', 'Zones inspected', '0', 'Intrusion Detection is not on in Divert mode'], ['hp-alone', 'hp-ids']))
 START = re.search(r'<span id="hp-inspect-start"[^>]*>\{\{ lang\._\(\'((?:[^\'\\]|\\.)*)\'\) \}\}</span>', MARKUP).group(1)
 check('inspection with os-xgs-npu, the tag not named: no card for limits, the line that only a connection\'s start is seen, '
-      'with phase 0\'s figure and that the plugin never changes XGS: Settings',
+      'with the lab\'s figure and that the plugin never changes XGS: Settings',
       (len(out['inspect_hw']['cards']), list(out['inspect_hw']['quiet']),
        'first 10 seconds' in START, 'never changes XGS: Settings' in START),
       (5, ['hp-inspect-start'], True, True))
-check('inspection with os-xgs-npu, the tag named: the line naming the tag, not measured yet',
+check('inspection with os-xgs-npu, the tag named: the line naming the tag, and what Suricata sees then',
       (list(out['inspect_kept']['quiet']), 'tag hotspot_limit too' in out['inspect_kept']['quiet'].get('hp-inspect-kept', ''),
-       'not measured with this plugin yet' in out['inspect_kept']['quiet'].get('hp-inspect-kept', '')),
+       out['inspect_kept']['quiet'].get('hp-inspect-kept', '').endswith('where Suricata sees them whole.')),
       (['hp-inspect-kept'], True, True))
 check('the plugin off: no inspection card, no inspection line', (len(out['inspect_off']['cards']), list(out['inspect_off']['quiet'])),
       (4, ['hp-off']))
@@ -387,6 +402,13 @@ check('Apply on Settings: the form saved first; a failure said in red', (out['ap
                                                                           out['apply_settings']['cls']),
       (['SAVE /api/hotspotpolicy/settings/set frm_general', 'POST /api/hotspotpolicy/service/reconfigure'],
        'pipe 10000 is not in dummynet', 'alert alert-danger'))
+check('Apply: nothing to change, and what the cut noted with what it cut, in grey', out['says'][:2],
+      [['text-muted', 'Nothing to change.'], ['text-muted', 'the release in hardware failed · 3 connections cut']])
+check('Apply, the new rules not in pf, or the cut not done: its own words, in red', out['says'][2:4],
+      [['alert alert-danger', 'pf did not hold the rules · 1 connections cut'],
+       ['alert alert-danger', 'Filter reload did not finish. Error (1) · the states could not be read']])
+check('Apply without an answer, by a call that failed, or failed without a word: said in red, never "nothing to change"',
+      out['says'][4:], [['alert alert-danger', 'No answer could be read.']] * 3)
 
 # the markup and the script agree
 named = set(re.findall(r'data-formatter="(\w+)"', MARKUP))
@@ -396,24 +418,27 @@ ids = (set(re.findall(r'\bid="([\w-]+)"', MARKUP)) | set(re.findall(r"'apply_btn
        {'frm_general_progress'})
 asked = set(re.findall(r"\$\('#([\w-]+)'\)", SCRIPT)) | set(re.findall(r"'(hp-[\w-]+)'", SCRIPT.split('QUIET', 1)[0]))
 check('every element the script looks for by id is on the page, or base_form\'s', sorted(asked - ids), [])
-# what the page says of uploads: not measured yet, and the lab's stop - never that an upload limit holds
-upload = re.search(r'<span id="hp-upload"[^>]*>\{\{ lang\._\(\'((?:[^\'\\]|\\.)*)\'\) \}\}</span>', MARKUP).group(1)
-check('the upload line: not measured yet, with what the lab saw', ('not measured yet' in upload, 'stopped after its first second'
-                                                                   in upload), (True, True))
-check('nothing on the page says an upload limit holds or is measured', re.findall(r'upload[^.\']*\b(?:holds|held|measured:)', TEXT,
-                                                                                    re.I), [])
-# nor that any limit holds: no limit of this plugin's is measured on an appliance, uploads stalled in phase 0's
-# lab - every string the GUI shows, the page's, the forms' and the model's, as source.json holds them
+# what the page says of uploads: where the limit acts, and what the lab saw of one beside a download - never that it holds
+upload = re.search(r'<span id="hp-upload"[^>]*><span class="hidden" data-for="help_for_page">\{\{ lang\._\(\'((?:[^\'\\]|\\.)*)\'\) '
+                   r'\}\}</span></span>', MARKUP).group(1)
+check('the upload line: where the limit acts, and what a download beside it does to both',
+      ('way out of this firewall' in upload, '13 of 20 Mbit/s down and 8.5 of 10 up' in upload), (True, True))
+check('nothing on the page says an upload limit holds', re.findall(r'upload[^.\']*\b(?:holds|held|measured:)', TEXT, re.I), [])
+# nor that any limit holds: the lab measured what each kept to, and a limit in a connection the coprocessor carries does
+# nothing - every string the GUI shows, the page's, the forms' and the model's, as source.json holds them
 SOURCE = os.path.join(ROOT, 'src', 'opnsense', 'scripts', 'hotspotpolicy', 'i18n', 'ui', 'source.json')
 with open(SOURCE, encoding='utf-8') as handle:
     shown = json.load(handle)
 check('no string the GUI shows says a limit or a pipe holds', [s for s in shown if re.search(r'\b(?:limits?|pipes?)\b', s, re.I) and
                                                                re.search(r'\b(?:hold|holds|held)\b', s, re.I)], [])
 alone = re.search(r'<span id="hp-alone"[^>]*><span class="hidden" data-for="help_for_page">\{\{ lang\._\(\'((?:[^\'\\]|\\.)*)\'\) \}\}</span>', MARKUP).group(1)
-check('without os-xgs-npu, and with the tag named: the lines say where the pipes act and that it is not measured yet',
+check('without os-xgs-npu, and with the tag named: the lines say where the pipes act, that the first is not measured yet, and '
+      'what the lab measured of the second',
       (alone.endswith('goes through its pipes; not measured with this plugin yet.'),
-       'uploads are not measured yet' in out['named']['quiet']['hp-kept'], '19.4 Mbit/s' in out['named']['quiet']['hp-kept']),
-      (True, True, True))
+       out['named']['quiet']['hp-kept'].endswith('a download through a 20 Mbit/s limit kept to 19.4 Mbit/s, an upload through a '
+                                                 '10 Mbit/s limit to 9.7.')), (True, True))
+check('no other string the GUI shows says that something was not measured or not run yet: the lab has',
+      [s for s in shown if re.search(r'\bnot (?:measured|run)\b', s, re.I)], [alone.replace(BS + "'", "'")])
 
 # the standard of the family's pages: one line of context on the tab, explanations behind OPNsense's full help,
 # about six columns shown and the rest in the column chooser, an empty grid that says why
@@ -424,15 +449,16 @@ check('the empty grid: a line that says to add a policy, not for a search phrase
 check("the Policies tab opens with its line and OPNsense's full help switch",
       (bool(re.search(r'<div id="policies"[^>]*>\s*<div class="hp-bar clearfix">', MARKUP)), 'id="show_all_help_policies"' in MARKUP),
       (True, True))
-check('every explanation on the page is behind full help: the three of the Policies tab, and the three of os-xgs-npu above the '
-      'tabs, each inside the element its state shows',
+check('every explanation on the page is behind full help: the three of the Policies tab, the three of os-xgs-npu and the one of '
+      'upload limits above the tabs, each inside the element its state shows',
       (len(re.findall(r'<div class="hidden text-muted hp-note" data-for="help_for_policies">', MARKUP)),
        bool(re.search(r'<span id="hp-alone"[^>]*><span class="hidden" data-for="help_for_page">', MARKUP)),
        bool(re.search(r'<span id="hp-kept"[^>]*><span id="hp-kept-help" class="hidden" data-for="help_for_page">', MARKUP)),
        bool(re.search(r'<span id="hp-inspect-kept"[^>]*><span id="hp-inspect-kept-help" class="hidden" '
                       r'data-for="help_for_page">', MARKUP)),
+       bool(re.search(r'<span id="hp-upload" style="display: none;"><span class="hidden" data-for="help_for_page">', MARKUP)),
        re.findall(r'<div class="text-muted hp-note">', MARKUP)),
-      (3, True, True, True, []))
+      (3, True, True, True, True, []))
 columns = re.findall(r'<th data-column-id="(\w+)"([^>]*)>', MARKUP)
 check('the grid shows seven columns; Inspection and Description stay in the column chooser, and the ID hidden as before',
       ([c for c, attrs in columns if 'data-visible="false"' not in attrs], [c for c, attrs in columns if 'data-visible="false"' in attrs]),

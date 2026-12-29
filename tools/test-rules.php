@@ -28,7 +28,7 @@
  * shaper1 and shaper2 or as dnpipe (0, down), the tag only on a pass with a pipe, a pipe off or gone left out,
  * the labels and what changes them, a zone off, gone, without its rules or taken by another policy, a policy
  * whose destinations are all gone closed, the portal's logging settings followed, priority 1000 everywhere;
- * and inspection (phase 2): Intrusion Detection read as its model holds it, each pass of an inspected policy
+ * and inspection: Intrusion Detection read as its model holds it, each pass of an inspected policy
  * handed to divert-to 8000 only while it is on in Divert mode - waiting, and why, otherwise, the rules as they
  * were - the tag on an inspected pass with or without a pipe, the labels changed by inspection alone, no mark
  * and no block diverted, nothing for a policy not in force.
@@ -485,7 +485,7 @@ same([array_keys($b['labels']), array_map(function ($r) { return [$r[1]['type'],
     ['block', '', '<__captiveportal_zone_3>']]],
     'a second zone: its own table, an IPv6 network\'s pass IPv6 alone');
 
-/* --- inspection (phase 2) ------------------------------------------------------------------------------ */
+/* --- inspection ---------------------------------------------------------------------------------------- */
 
 function inspected(array $ids, array $policy = [], array $general = [])
 {

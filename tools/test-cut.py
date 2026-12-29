@@ -8,7 +8,7 @@
 # produces with this file or any part of it as its input. Each such work keeps these lines and the
 # BSD-2-Clause licence text, as the licence's first condition requires. Removing, shortening or
 # rewording these lines, or presenting such a work without them, infringes the author's copyright.
-"""scripts/hotspotpolicy/cut.py, the cut at Apply (settled point nq9), run as configd runs it with stand-ins
+"""scripts/hotspotpolicy/cut.py, the cut at Apply, run as configd runs it with stand-ins
 for what only a firewall has: pfctl as a small program holding pf's states as this test's file holds them -
 `pfctl -vvs state` prints what is left of tools/fixtures/states-26.7.txt (as OPNsense 26.7 prints it, every
 address a documentation one), a kill takes states out of it as pf does: by label the states of that label
@@ -47,6 +47,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CUT = os.path.join(ROOT, 'src', 'opnsense', 'scripts', 'hotspotpolicy', 'cut.py')
 STATES = os.path.join(ROOT, 'tools', 'fixtures', 'states-26.7.txt')
 IFCONFIG = os.path.join(ROOT, 'tools', 'fixtures', 'ifconfig-26.7.txt')
+os.environ['SELFCHECK_RECORD'] = ''     # nothing switched off by the self-check, wherever this runs
 
 failures = 0
 checks = 0

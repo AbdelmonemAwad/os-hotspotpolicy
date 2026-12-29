@@ -33,7 +33,7 @@
 One policy for each captive portal zone, set on one page: the destinations its logged-in clients may reach past this firewall, how fast each of them may download and upload, and whether Suricata inspects what they send.
 
 > **1.0.0, the first release (2026-12-02); the latest, 1.0.3 (2026-12-22).** Both parts are here: each zone's
-> allowed destinations and its limits per client (phase 1), and inspection by Suricata, zone by zone (phase 2).
+> allowed destinations and its limits per client, and inspection by Suricata, zone by zone.
 > Off by default.
 > Its lab ran on the second XGS 3300 and the XGS 136 on 2026-11-22, and on the XGS 136 again after the cut's
 > fix on 2026-11-30: what ran there, with its figures, is under [What is tested](#what-is-tested), and what
@@ -110,12 +110,14 @@ rules or queues names it, which makes it theirs, or it was changed by hand: then
 named in its policy's row, whether the policy, its zone or the plugin is off or its limit cleared, until they
 take it back or delete it. Only the removal takes it out.
 
-**Apply** makes, writes again or takes out each zone's pipes and reloads the shaper as its own page does. A
-pipe a rule would name that dummynet does not hold after it fails the Apply, and nothing more is done:
-dummynet drops what is sent to a pipe it does not have. OPNsense's reload configures what `dnctl.conf` names
-and takes nothing away, so a pipe dummynet still holds whose number the model no longer has is deleted by
-that number - last, after the filter reload and the cut, and only when no rule pf holds names it: before
-that the old rules still send their traffic to it. Then the filter is reloaded, and then the cut: pf
+**Apply** makes, writes again or takes out each zone's pipes and reloads the shaper as its own page does. It
+keeps config.xml under OPNsense's own lock from its reading to its save, so what another page saves meanwhile
+waits for it and is not written over. A pipe a rule would name that dummynet does not hold after it fails the
+Apply, and nothing more is done: dummynet drops what is sent to a pipe it does not have. OPNsense's reload
+configures what `dnctl.conf` names and takes nothing away, so a pipe dummynet still holds whose number the
+model no longer has is deleted by that number - last, after the filter reload and the cut, and only when no
+rule pf holds names it: before that the old rules still send their traffic to it. Then the filter is
+reloaded, and then the cut: pf
 decides a connection when it opens, so each pass carries a label made from its zone, destination, family,
 pipes and tag, and Apply cuts every connection one of the plugin's passes made whose label no rule has
 now (a destination taken off, a limit set, changed or taken off, another tag, a policy or the plugin off)
@@ -130,13 +132,15 @@ back at once if it is UDP (QUIC among it): the far end's next packet would make 
 interface through OPNsense's own outbound pass, past the policy, its pipes and its tag. It first waits for
 pf to hold the new rules - the filter reload returns before pf may - a second at a time, 15 times at most;
 if they do not come (a filter reload that failed), it cuts the connections of the plugin's rules that are
-gone and leaves each changed zone's others for the next Apply, as the old rules would make them again.
+gone and leaves each changed zone's others for the next Apply, as the old rules would make them again. A
+filter reload that did not finish, rules pf did not come to hold, a cut that was not made and an answer that
+did not come each fail the Apply, and the page says which, in red.
 
-<a id="inspection"></a>**Inspection** (phase 2) is the zone's own IPv4 passes handed to Suricata, `divert-to 8000`:
+<a id="inspection"></a>**Inspection** is the zone's own IPv4 passes handed to Suricata, `divert-to 8000`:
 the one divert target OPNsense offers ("Intrusion Detection", core's `list_divert_sockets.php`), where Suricata
 listens in its Divert (IPS) mode. So each zone is inspected or not on its own, from this page, and
 Intrusion Detection's settings - its one list of interfaces, its mode - are never changed by the plugin,
-nor is Suricata restarted for it: the way phase 0 settled (nq8a), rather than adding the zone's interface
+nor is Suricata restarted for it: the way chosen, rather than adding the zone's interface
 to that list, which every change of restarts Suricata for every interface. Only while Intrusion Detection is
 on in Divert mode: pf drops what a rule diverts while divert(4) is not loaded, and divert(4) what reaches a
 port nobody listens on, so in any other mode the plugin diverts nothing, the policy stays in force without
@@ -169,7 +173,7 @@ clears it.
 ## On an XGS appliance
 
 The coprocessor forwards a connection itself once it has taken it over, and a pipe does nothing to a
-connection in hardware. Phase 0 measured it on the second XGS 3300 (OPNsense 26.7.9_1, 2026-11-20), with a
+connection in hardware. The first lab measured it on the second XGS 3300 (OPNsense 26.7.9_1, 2026-11-20), with a
 temporary rule of its own made as this plugin's passes are - from the zone's table of logged-in clients,
 through a pair of pipes masked per client - and a portal zone in hardware as os-xgs-npu places one by default:
 through a 10 Mbit/s upload pipe and a 20 Mbit/s download pipe, **3,623.9 Mbit/s up and 3,974.2 Mbit/s down**,
@@ -179,7 +183,7 @@ So a pass with a pipe sets a pf tag - `hotspot_limit` by default, Settings' *Tag
 written quoted so that any name the setting takes loads, a word pfctl reads as one of its keywords (`limit`,
 `queue`, `state`) among them - and the page asks the owner to name it in **XGS: Settings, Never offloaded by
 a rule's tag**: os-xgs-npu then keeps every connection that carries it with the host. With the tag named,
-phase 0's download kept to its pipe - **19.4 of 20 Mbit/s**, and no flow of it in hardware; its upload
+that lab's download kept to its pipe - **19.4 of 20 Mbit/s**, and no flow of it in hardware; its upload
 stalled. The plugin never changes XGS: Settings itself; its page says, in a fifth card and a line, whether
 the tag is named there. Without os-xgs-npu pf alone carries the traffic, and the page says so. A pass
 without a limit sets no tag: those connections go to hardware as any other.
@@ -191,7 +195,7 @@ limit**, the connection in hardware by its tenth second; with the tag named, **1
 9.70 of 10 up** over 15 s, and no flow of either in hardware.
 
 Inspection has the same limit on the coprocessor: Suricata sees how a connection starts and nothing after it
-takes the connection over. Phase 0's A5 on the second XGS 3300 (2026-11-20) measured it, with a temporary
+takes the connection over. The first lab measured it on the second XGS 3300 (2026-11-20), with a temporary
 rule of its own and Suricata in Divert mode: the last alert came within a connection's first 10 seconds, on
 less than a tenth of its bytes. So an inspected pass sets the same tag as a pass with a pipe, and with the
 tag named in XGS: Settings its connections stay with the host, where Suricata sees them whole - at the
@@ -229,7 +233,7 @@ as it carries traffic.
 
 ## Not yet, and why
 
-- **The upload that stalled in phase 0** - found and fixed, kept here for its cause. In phase 0's lab on the
+- **The upload that stalled in the first lab** - found and fixed, kept here for its cause. There, on the
   second XGS 3300 the upload through its 10 Mbit/s pipe on the host's path stopped after its first second -
   0.0 Mbit/s over 30 s, with the tag and with the coprocessor's flow maker off alike - while the download kept
   to its pipe. The cause was found on the XGS 136 (OPNsense 26.7.9_1, 2026-11-22), between two hosts behind
@@ -242,7 +246,7 @@ as it carries traffic.
   acknowledgements wait in it behind the upload - and ran at about 13 and 8.5 Mbit/s. Through the second XGS
   3300's ports, with the tag named, the upload now keeps to 9.70 of 10 Mbit/s ([above](#on-an-xgs-appliance)).
 - **Through the XGS 136's ports** - the coprocessor's path there, with the tag not named and named, and the
-  limits through its front ports (phase 0's steps B0-B2 with them): not run. Their far end is the second
+  limits through its front ports (the first lab's steps with them): not run. Their far end is the second
   XGS 3300 on the link between the two appliances, and the test PC needs a temporary route to that link
   through the XGS 136, which has not been made. Everything on the XGS 136 ran on its host's path.
 - **A connection made before a filter reload runs below its limit after it** - not explained. Its rules and
@@ -260,7 +264,7 @@ as it carries traffic.
 - **Inspection through the XGS 136's ports** - with the tag not named and named: not run, for the same
   route as above.
 - **Many clients behind one pipe** - not measured.
-- **os-xgs-npu keeping a pf rule with a pipe with the host by itself** - phase 0's other way (`flow_exclude`
+- **os-xgs-npu keeping a pf rule with a pipe with the host by itself** - the other way (`flow_exclude`
   does that today for the Traffic Shaper's own ipfw rules only, not for a pf rule's `dnpipe`): a change of
   os-xgs-npu's, with its own pull request; until then the tag.
 
@@ -381,12 +385,19 @@ config.xml unchanged; the same two zones and jails, the host's path only:
 behaviour test on OPNsense 26.7.10 on both appliances (2026-12-02); 1.0.1, installed on the XGS 136 and the
 second XGS 3300 (2026-12-06); 1.0.2, its self-check's new common part in place on the second XGS 3300
 (2026-12-21), the wait for configd tried with os-pimd's self-check; 1.0.3, installed on the second XGS 3300
-(2026-12-22), cron stopped while its jobs ran said after 61 seconds. From 1.0.1 on, the self-check counted
-7/7 before and after each ([releases](https://github.com/AbdelmonemAwad/os-hotspotpolicy/releases)).
+(2026-12-22), cron stopped while its jobs ran said after 61 seconds; 1.0.4, installed on both (2026-12-26),
+looked at before and after a restart. From 1.0.1 on, the self-check counted 7/7 before and after each
+([releases](https://github.com/AbdelmonemAwad/os-hotspotpolicy/releases)).
+
+**On the XGS 136 again** (OPNsense 26.7.11), 2026-12-29, 1.0.4 and then what came since, one zone limited to 10
+and 5 Mbit/s: a change another page saved while Apply waited was lost with 1.0.4 and is kept; rules pf
+refused are said in red, with the rules of before still in force, where 1.0.4 said "Nothing to change."; the
+pipes followed the limit from 10 to 11 Mbit/s and back; Apply without configd, or on a page that had lost the
+firewall, says that no answer could be read. No client had traffic through the zone meanwhile.
 
 **Away from an appliance**, from that branch, on 2026-11-22 and again at its tip on 2026-11-30, and since
 then by the checks workflow at every change - the checks, run under Python 3.14, PHP 8.5 and node 24
-(phase 1's first on 2026-11-20); the counts below are those of the checks on main at 1.0.3 (2026-12-22):
+(the first on 2026-11-20); the counts below are those of the checks on main at 1.0.3 (2026-12-22):
 
 - **the rules and the pipes** - `tools/test-rules.php`, 103 checks: config.xml read as OPNsense hands it over,
   one row or many or none, the firewall's own addresses among it; a limit's bounds; each kind of destination
@@ -464,6 +475,9 @@ then by the checks workflow at every change - the checks, run under Python 3.14,
   its mode and taken away, the menu, nothing copied with a syntax error, Apply's order and its stop, the
   removal's order while the scripts are there, nothing done in an upgrade, every configd action asked for
   there;
+- **how a release is laid down** (2026-12-27) - `tools/test-copy-files.py`, 41 checks: each file whole, by a
+  rename, and none of them where the disk has no room for all; the release keys it holds and no other; and what
+  the package's removal takes of a release installed over it;
 - **the self-update** - `tools/test-self-update.py`, 67 checks: os-blocklists' 45, and 22 for a repository
   with no release, said as none, not as a failure;
 - **the strings** - `tools/check-strings.py`: each of the 123 strings the GUI shows is in `source.json`, and
@@ -477,6 +491,20 @@ then by the checks workflow at every change - the checks, run under Python 3.14,
 - **the rest** - every installed file removed by the uninstaller (`tools/check-uninstall.sh`), `php -l`,
   `py_compile` and pyflakes, `sh -n`, XML and JSON, nothing private, no Arabic in the code, the copyright
   line; and, by hand, the page kit (kit).
+
+On 2026-12-27, away from an appliance, those checks again with what came since:
+
+- `tools/test-apply.php`, 55 checks: config.xml locked once, before anything of it is read - Apply, the
+  switching off and the removal each keep what another page saved after they began; each part of the
+  shaper's reload, its two templates among them, said where it did not answer OK;
+- `tools/test-mvc.php`, 35 checks: a filter reload that ended in an error or gave no answer, a cut that
+  failed, gave no answer or found the old rules still in pf, each a failed Apply with its own words, the cut
+  made all the same; a policy's record of its pipes read under OPNsense's lock when the policy is saved;
+- `tools/test-page.py`, 48 checks: what the cut noted, what failed and an answer that did not come said
+  under Apply; and the page's explanations giving what the lab measured, with only the line for a firewall
+  without os-xgs-npu saying that is not measured yet;
+- `tools/check-strings.py`: each of the 124 strings the GUI shows is in `source.json`, and all 124 have their
+  Arabic in opnsense-arabic (2026-12-29).
 
 Not tested: a plain OPNsense and the XGS 136's ports (above); in the checks,
 OPNsense's models themselves - the tests give stand-ins of them - pfctl and Suricata themselves: the rules
@@ -515,7 +543,8 @@ The installer checks the PHP with `php -l` and the Python with `py_compile` befo
 copies `src/` onto `/usr/local`, puts the page in the menu (`place-menu.sh`: XGS with os-xgs-npu, Services:
 Captive Portal without) and runs the page's Apply: off by default, so nothing is registered and no pipe is
 made until it is turned on in Settings and applied. Safe to run again: the settings in config.xml and the
-pipes are kept, and a policy in force is applied again on the new code.
+pipes are kept, and a policy in force is applied again on the new code. Where the disk has no room for the
+new files, the ones before stay as they were.
 
 Installed by its installer, it is removed by the `install/uninstall.sh` in the tree of the release
 installed, `sh /root/os-hotspotpolicy-<tag>/install/uninstall.sh`; installed from the package, by
@@ -567,7 +596,8 @@ update, the firewall short of memory or room - is no failure: every part stays a
 a line in the system log says so, and the next hour looks again. What still fails after three hours of that,
 with the library still left out, has failed.
 
-The self-checks of all the plugins installed look one after another, never all at once. The record of the
+The self-checks of all the plugins installed look one after another, so that they do not load the firewall
+together; one that has waited half an hour for its turn looks all the same. The record of the
 last one is `/var/db/os-hotspotpolicy/selfcheck.json`. It cannot see what no file and no command shows - how OPNsense
 behaves with real traffic - which os-xgs-npu's behaviour tests look at on a lab appliance before a release
 reaches anyone.

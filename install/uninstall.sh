@@ -10,8 +10,8 @@
 # BSD-2-Clause licence text, as the licence's first condition requires. Removing, shortening or
 # rewording these lines, or presenting such a work without them, infringes the author's copyright.
 #
-# Remove the Hotspot Policy plugin and leave the configuration as it was before it (settled point
-# nq11b): the plugin switched off in config.xml, so the filter reload that follows registers none of
+# Remove the Hotspot Policy plugin and leave the configuration as it was before it:
+# the plugin switched off in config.xml, so the filter reload that follows registers none of
 # its rules; every connection its rules made cut - on the coprocessor first where os-xgs-npu is
 # installed - so none goes on through a pipe about to go; its pipes taken out of the Traffic Shaper's
 # model and of dummynet - one the owner's own rules name is left, his - and its own section of
@@ -31,6 +31,11 @@ rm -f /usr/local/etc/rc.syshook.d/start/50-hotspotpolicy-selfcheck \
     /usr/local/etc/rc.syshook.d/update/50-hotspotpolicy-selfcheck \
     /usr/local/etc/cron.d/hotspotpolicy-selfcheck \
     /usr/local/opnsense/mvc/app/library/OPNsense/System/Status/HotspotPolicySelfCheckStatus.php
+# pkg keeps a file it finds in the place of one of its own as <name>.pkgsave, and cron and OPNsense's hooks run
+# whatever lies in their folders: such a copy of a file of the plugin's is taken away.
+rm -f /usr/local/etc/cron.d/hotspotpolicy-selfcheck.pkgsave \
+    /usr/local/etc/rc.syshook.d/start/50-hotspotpolicy-selfcheck.pkgsave \
+    /usr/local/etc/rc.syshook.d/update/50-hotspotpolicy-selfcheck.pkgsave
 # selfcheck: end
 
 # the hook, then everything else src/ lays down

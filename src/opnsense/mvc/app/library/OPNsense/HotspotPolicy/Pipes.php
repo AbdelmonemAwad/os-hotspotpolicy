@@ -17,7 +17,7 @@ namespace OPNsense\HotspotPolicy;
 /**
  * Apply's plan for the pipes (Rules::plan()) carried out in OPNsense's own models: the Traffic Shaper's
  * pipes made, written and taken out through its model, as its page's Add does it - a new pipe's number from
- * its newPipeNumber(), 10000 and up (settled point nq6), its origin the plugin's (nq7) - and each policy's
+ * its newPipeNumber(), 10000 and up, its origin the plugin's - and each policy's
  * record of its pipes written in the plugin's model: which pipe each slot is, and its fingerprint as written,
  * so a hand edit is told from the plugin's own.
  *

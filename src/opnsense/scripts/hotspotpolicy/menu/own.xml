@@ -12,7 +12,7 @@
 <menu>
     <!--
         Where os-xgs-npu is not installed: under Services: Captive Portal, after its Administration (10) and
-        before its Sessions (20), as the page is each zone's policy (settled point nq12). The section has the
+        before its Sessions (20), as the page is each zone's policy. The section has the
         name and attributes the portal gives it, so the two menu files make one section. place-menu.sh copies
         this file, or xgs.xml, to the model's Menu/Menu.xml.
     -->
