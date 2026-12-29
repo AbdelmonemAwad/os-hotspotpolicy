@@ -25,6 +25,29 @@ the tag named. Off by default.
 Plugin Changelog
 ================
 
+1.0.5
+
+* A rule, a lease or a setting saved on another page while Apply ran was
+  lost. It is kept now: that page waits until Apply has saved
+* A policy saved on its page while Apply ran lost its limit until the
+  next Apply. It keeps it now
+* Apply says in red what was not done: a reload of the filter that did
+  not finish, rules pf refused, with those of before still in force, or
+  connections that could not be cut. It said "Nothing to change." or
+  named the changes alone
+* A page that has lost the firewall says that no answer could be read.
+  It said "Nothing to change."
+* A template of the shaper that could not be written is a warning. A
+  changed limit kept its old bandwidth then, unsaid
+* The orange line that upload limits were not measured is gone: they
+  were measured on 2026-11-22 and 2026-11-30, and the full help says
+  what a client gets
+* An install or an update that stops in the middle leaves the version
+  before in place and running: each file is laid down whole, by a
+  rename. The package's removal takes what a later release brought too
+* The self-check looks again where its own record is damaged, and says
+  so where the disk is full
+
 1.0.4
 
 * What an Apply alone uses of OPNsense's is a warning, and the policies

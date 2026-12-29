@@ -10,7 +10,7 @@
 # rewording these lines, or presenting such a work without them, infringes the author's copyright.
 #
 PLUGIN_NAME=		hotspotpolicy
-PLUGIN_VERSION=		1.0.4
+PLUGIN_VERSION=		1.0.5
 PLUGIN_COMMENT=		One policy per captive portal zone: destinations, speed and inspection
 PLUGIN_MAINTAINER=	eg2@live.com
 

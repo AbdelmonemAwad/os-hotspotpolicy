@@ -32,8 +32,12 @@
 
 One policy for each captive portal zone, set on one page: the destinations its logged-in clients may reach past this firewall, how fast each of them may download and upload, and whether Suricata inspects what they send.
 
-> **1.0.0, the first release (2026-12-02); the latest, 1.0.3 (2026-12-22).** Both parts are here: each zone's
-> allowed destinations and its limits per client, and inspection by Suricata, zone by zone.
+> **1.0.5, the latest (2026-12-29):** Apply takes back nothing that was saved on another page meanwhile,
+> and says what was not done ([its
+> notes](https://github.com/AbdelmonemAwad/os-hotspotpolicy/releases/tag/v1.0.5)). 1.0.0, the first
+> release (2026-12-02), carried both parts: each zone's allowed destinations and its limits per client, and
+> inspection by Suricata, zone by zone; with 1.0.4 (2026-12-26) only what breaks the policies in place
+> switches them off.
 > Off by default.
 > Its lab ran on the second XGS 3300 and the XGS 136 on 2026-11-22, and on the XGS 136 again after the cut's
 > fix on 2026-11-30: what ran there, with its figures, is under [What is tested](#what-is-tested), and what
