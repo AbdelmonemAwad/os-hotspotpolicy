@@ -21,10 +21,10 @@ namespace OPNsense\HotspotPolicy;
  * element name, and handed back as arrays: the hook, scripts/hotspotpolicy/apply.php and status.php and
  * the tests share this one reading. Nothing here writes or runs anything.
  *
- * THE RULES of a zone, registered at priority 1000 (settled point nq3): after the portal's own - DNS to
+ * THE RULES of a zone, registered at priority 1000: after the portal's own - DNS to
  * the firewall and the portal's pages at 1 and 2, its block of every client not logged in at 6 - and
  * before every rule of the owner's, which start at 200000 (FilterRuleField::getPriority()). They name the
- * portal's table of the zone's logged-in clients, <__captiveportal_zone_N>, as the source (nq2), on each of
+ * portal's table of the zone's logged-in clients, <__captiveportal_zone_N>, as the source, on each of
  * the zone's interfaces, inbound, in this order:
  *
  *   match in on IF from <zone> to ! (self) tag hsp_N_past       everything past this firewall
@@ -62,7 +62,7 @@ namespace OPNsense\HotspotPolicy;
  * logs: a packet no later rule decides meets core's default deny, logged as it is. Each carries no reply-to
  * (`disablereplyto`), which pf does not take on a match rule.
  *
- * THE LIMITS (nq5): per client, as two pipes per family in the Traffic Shaper's model - the download's
+ * THE LIMITS: per client, as two pipes per family in the Traffic Shaper's model - the download's
  * masked by the destination, the upload's by the source, each address a queue of its own; IPv4 and IPv6
  * apart, as 26.7's template writes one mask a pipe (`mask dst-ip /32` or `mask dst-ip6 /128`). The
  * download pipe is on the pass, `dnpipe (0, down)`: pipe 0, none, for what the client sends, the rule's
@@ -76,14 +76,14 @@ namespace OPNsense\HotspotPolicy;
  * `match out inet received-on IF tagged "T" dnpipe up` - whose pipe the state of the way out takes
  * whichever rule passes it; matched by the interface the packet came in on and the plugin's tag, not by
  * the client's address, which outbound NAT has changed by then. Without a tag set, the interface alone.
- * A pass with a pipe sets the plugin's tag (nq4a), which the owner names in XGS: Settings, Never
- * offloaded by a rule's tag, so that os-xgs-npu keeps those connections with the host: phase 0 measured a
+ * A pass with a pipe sets the plugin's tag, which the owner names in XGS: Settings, Never
+ * offloaded by a rule's tag, so that os-xgs-npu keeps those connections with the host: the first lab measured a
  * connection in hardware leaving its pipes behind (3.6 Gbit/s up and 4.0 Gbit/s down through 10 and
  * 20 Mbit/s pipes on an XGS 3300, 2026-11-20). A pipe that is not there or switched off is left out of the
  * rule, never named: FilterRule disables a rule whose shaper it cannot find, and a pass gone would block
  * its destination.
  *
- * INSPECTION (settled point nq8a, phase 2): a policy that asks for it hands its passes to Suricata in its
+ * INSPECTION: a policy that asks for it hands its passes to Suricata in its
  * Divert (IPS) mode - `divert-to 8000`, the one divert target OPNsense offers (core's scripts/filter/
  * list_divert_sockets.php), where Suricata listens in that mode (the IDS template's rc.conf.d) - so each zone
  * is inspected or not on its own, the Intrusion Detection's one list of interfaces is never changed and
@@ -98,20 +98,20 @@ namespace OPNsense\HotspotPolicy;
  * policy's IPv6 passes are as without inspection and the page says IPv6 is not inspected. Intrusion
  * Detection's own Apply does not reload the filter, so a zone keeps the rules it had until something does:
  * the status reads that from pf and the page says it. An inspected pass sets the tag as a pass with a pipe
- * does: on an XGS appliance Suricata sees only how a connection the coprocessor takes over starts (phase 0's A5 on an XGS
- * 3300, 2026-11-20: its last alert in a connection's first 10 seconds, less than a tenth of its bytes), and
+ * does: on an XGS appliance Suricata sees only how a connection the coprocessor takes over starts (measured on an
+ * XGS 3300, 2026-11-20: its last alert in a connection's first 10 seconds, less than a tenth of its bytes), and
  * the tag named in XGS: Settings keeps the connection with the host.
  *
  * LABELS. Each pass is labelled hsp-N-<12 hex> from its zone, destination, family, pipes, tag and inspection,
  * so a connection made under one that has changed or gone carries a label no rule has any more: scripts/
- * hotspotpolicy/cut.py cuts those at Apply (nq9) - a destination taken off the list, a limit set, changed
+ * hotspotpolicy/cut.py cuts those at Apply - a destination taken off the list, a limit set, changed
  * from one pipe to another or taken off, another tag, inspection turned on or off. pf decides that too when
  * a connection opens: its state keeps the rule it was made by, divert-to with it, so only the cut puts an
  * open connection under the new rule. A mark is hsp-N-to-<12 hex>, the other two hsp-N-past and
  * hsp-N-local, the block hsp-N-block, an upload's match on the way out hsp-N-up.
  *
  * A zone gets nothing while the plugin is off, its policy is off, the zone is off or not there, or has
- * "Disable firewall rules" set (nq10): then the portal registers none of its own either, and the plugin's
+ * "Disable firewall rules" set: then the portal registers none of its own either, and the plugin's
  * would stand alone.
  */
 class Rules
@@ -432,7 +432,7 @@ class Rules
 
     /**
      * A pipe's fingerprint: its 26.7 fields as config.xml holds them. The record keeps the one the plugin
-     * wrote; another one now is a hand edit (nq7).
+     * wrote; another one now is a hand edit.
      */
     public static function pipeHash(array $pipe)
     {
@@ -552,15 +552,15 @@ class Rules
      * => why], left => [pipe uuid => [what uses it]]].
      *
      * A pipe the plugin wrote and nobody changed since (its fingerprint the recorded one) is written again
-     * when the policy says otherwise now. One changed by hand is kept as it is and named on the page (nq7),
+     * when the policy says otherwise now. One changed by hand is kept as it is and named on the page,
      * until the owner asks for it back ($reclaim, the policies' uuids): then it goes and a new one is made, as
      * the plugin makes it. A pipe of the plugin's - its origin, or a policy's record - that no policy uses
      * now is taken out, unless something else names it - one of the owner's rules or queues, or its origin
      * changed by hand: that one is left where it is, the owner's now. A pipe changed by hand that its policy
      * does not use now - the policy, its zone or the plugin off, its limit cleared - is not taken out either:
      * it stays as he made it, in its policy's record ($out['hold']) and named, until he takes it back or
-     * deletes it (nq7: not written over until the owner asks). Only the plugin's removal ($removal) takes
-     * every pipe of its own (nq11b).
+     * deletes it (not written over until the owner asks). Only the plugin's removal ($removal) takes
+     * every pipe of its own.
      */
     public static function plan(array $in, array $reclaim = [], $removal = false)
     {

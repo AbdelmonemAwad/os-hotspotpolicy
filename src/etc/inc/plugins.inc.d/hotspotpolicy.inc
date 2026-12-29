@@ -11,7 +11,7 @@
  * BSD-2-Clause licence text, as the licence's first condition requires. Removing, shortening or
  * rewording these lines, or presenting such a work without them, infringes the author's copyright.
  *
- * Each captive portal zone's policy, registered at every filter reload (settled point nq1) - never among
+ * Each captive portal zone's policy, registered at every filter reload - never among
  * the owner's rules in Firewall: Rules, so turning the plugin off or removing it leaves nothing behind
  * there, as the portal's own rules (captiveportal.inc) and os-blocklists' are registered. Which rules, in
  * which order and why, is library OPNsense\HotspotPolicy\Rules: for each zone with a policy, at priority

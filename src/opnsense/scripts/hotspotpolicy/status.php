@@ -17,9 +17,9 @@
  * were changed by hand - against what pf holds now (`pfctl -sr`, the plugin's labels by zone), so a policy
  * saved and not applied says so; the logged-in clients of each zone with a policy (the portal's table of
  * them, `pfctl -T show`); what os-xgs-npu is told to keep with the host (XGS: Settings, Never offloaded by
- * a rule's tag) against the tag the plugin's passes set (settled point nq4a: the page asks the owner to
+ * a rule's tag) against the tag the plugin's passes set (the page asks the owner to
  * name it there, the plugin never writes os-xgs-npu's settings); whether Intrusion Detection is on in
- * Divert mode and Suricata running, for the policies that ask for inspection (settled point nq8a: an
+ * Divert mode and Suricata running, for the policies that ask for inspection (an
  * inspected zone's traffic past this firewall is dropped while Suricata does not run); whether pf diverts
  * each zone now, read from its rules and not from config.xml, since Intrusion Detection's own Apply does not
  * reload the filter: a zone whose rules still divert while Intrusion Detection is off or in another mode

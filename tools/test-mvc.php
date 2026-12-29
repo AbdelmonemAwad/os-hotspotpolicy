@@ -19,10 +19,12 @@
  *
  * What is checked: the status script's answer passed on, and one that cannot be read or is no object
  * (an empty list among them) said; Apply in its order - the pipes, the filter, the cut - and nothing more
- * when the first step failed or did not answer; nothing for a GET; taking a policy's pipes back with its id
- * passed quoted, an id that is none refused without asking configd; Settings' save taking the general
- * section alone, whatever else is posted; a policy's dialog never writing its record of its pipes - kept as
- * Apply wrote it at a save, empty for a new one; the grid's fields; the page's forms and view.
+ * when the first step failed or did not answer; a filter reload that did not finish, a cut that was not done
+ * or found the old rules still in pf: failed, and said, the cut made all the same; nothing for a GET; taking a
+ * policy's pipes back with its id passed quoted, an id that is none refused without asking configd; Settings'
+ * save taking the general section alone, whatever else is posted; a policy's dialog never writing its record
+ * of its pipes - kept as Apply wrote it at a save, read under OPNsense's lock, empty for a new one; the grid's
+ * fields; the page's forms and view.
  *
  *   php tools/test-mvc.php
  */
@@ -76,6 +78,7 @@ namespace OPNsense\Base {
 
         public function getNodeByReference($ref)
         {
+            \OPNsense\Core\Config::$asked[] = 'read';
             $uuid = substr($ref, strlen('policies.policy.'));
             return isset($this->rows[$uuid]) ? new Node($this->rows[$uuid]) : null;
         }
@@ -185,16 +188,17 @@ namespace OPNsense\Core {
 
     class Config
     {
-        public static $locked = 0;
+        public static $asked = [];
 
         public static function getInstance()
         {
             return new self();
         }
 
-        public function lock()
+        public function lock($reload = true)
         {
-            self::$locked++;
+            self::$asked[] = 'lock';
+            return $this;
         }
     }
 }
@@ -213,6 +217,7 @@ namespace {
     require $root . '/src/opnsense/mvc/app/controllers/OPNsense/HotspotPolicy/IndexController.php';
 
     use OPNsense\Core\Backend;
+    use OPNsense\Core\Config;
     use OPNsense\HotspotPolicy\Api\ServiceController;
     use OPNsense\HotspotPolicy\Api\SettingsController;
     use OPNsense\HotspotPolicy\IndexController;
@@ -253,12 +258,40 @@ namespace {
     /* Apply */
     $applied = json_encode(['status' => 'ok', 'changes' => ['pipe 10000: Guests, download IPv4 made']]);
     $cut = json_encode(['status' => 'ok', 'cut' => 2]);
-    ask(['hotspotpolicy apply' => $applied, 'hotspotpolicy cut' => $cut]);
+    $reloaded = ['filter reload skip_alias' => "OK\n\n"];
+    ask(['hotspotpolicy apply' => $applied, 'hotspotpolicy cut' => $cut] + $reloaded);
     $got = (new ServiceController())->reconfigureAction();
     check(Backend::$asked === ['hotspotpolicy apply', 'filter reload skip_alias', 'hotspotpolicy cut'],
         'Apply: the pipes, then the filter, then the cut');
-    check($got['status'] === 'ok' && $got['changes'] === ['pipe 10000: Guests, download IPv4 made'] &&
-        $got['cut'] === ['status' => 'ok', 'cut' => 2], 'Apply: what changed and what was cut');
+    $ok = $got['status'] === 'ok' && $got['changes'] === ['pipe 10000: Guests, download IPv4 made'];
+    $ok = $ok && $got['cut'] === ['status' => 'ok', 'cut' => 2] && !isset($got['errors']);
+    check($ok, 'Apply: what changed and what was cut');
+    /* the reload's program ended in an error; configd gave no answer, or none in time */
+    $unfinished = 'Filter reload did not finish.';
+    foreach (["Error (1)\n\n" => $unfinished . ' Error (1)', '' => $unfinished] as $said => $line) {
+        ask(['hotspotpolicy apply' => $applied, 'hotspotpolicy cut' => $cut, 'filter reload skip_alias' => $said]);
+        $got = (new ServiceController())->reconfigureAction();
+        $ok = $got['status'] === 'failed' && ($got['errors'] ?? null) === [$line];
+        $ok = $ok && $got['changes'] === ['pipe 10000: Guests, download IPv4 made'];
+        check($ok, 'Apply, the reload answering ' . json_encode($said) . ': failed, and said, with what the pipes did');
+        $ok = end(Backend::$asked) === 'hotspotpolicy cut' && $got['cut'] === ['status' => 'ok', 'cut' => 2];
+        check($ok, '... the cut made all the same: it looks for the new rules itself');
+    }
+    /* pf refused the rules, which the reload does not say: the cut found the old ones there to the end */
+    $kept = ['status' => 'ok', 'cut' => 1, 'settled' => false, 'notes' => ['pf did not hold the rules Apply expects']];
+    $bad = ['status' => 'failed', 'errors' => ['pf\'s states could not be read: nothing was cut'], 'cut' => 0];
+    $none = ['status' => 'failed', 'errors' => [$unread]];
+    foreach ([[$kept, $kept], [$bad, $bad], [null, $none]] as list($answer, $want)) {
+        $text = $answer === null ? '' : json_encode($answer);
+        ask(['hotspotpolicy apply' => $applied, 'hotspotpolicy cut' => $text] + $reloaded);
+        $got = (new ServiceController())->reconfigureAction();
+        $ok = $got['status'] === 'failed' && $got['cut'] === $want;
+        check($ok, 'Apply, the cut answering ' . json_encode($answer) . ': failed, its own words handed on');
+    }
+    $text = json_encode(['settled' => true] + $kept);
+    ask(['hotspotpolicy apply' => $applied, 'hotspotpolicy cut' => $text] + $reloaded);
+    $got = (new ServiceController())->reconfigureAction();
+    check($got['status'] === 'ok', 'Apply, the new rules found in pf: done, whatever the cut notes');
     ask(['hotspotpolicy apply' => json_encode(['status' => 'failed', 'errors' => ['pipe 10000 is not in dummynet']])]);
     $got = (new ServiceController())->reconfigureAction();
     check(Backend::$asked === ['hotspotpolicy apply'] && $got['errors'] === ['pipe 10000 is not in dummynet'],
@@ -272,7 +305,7 @@ namespace {
     check($get->reconfigureAction() === ['status' => 'failed'] && Backend::$asked === [], 'Apply by GET: nothing done');
 
     /* taking a policy's pipes back */
-    ask(["hotspotpolicy reclaim '" . UUID . "'" => $applied, 'hotspotpolicy cut' => $cut]);
+    ask(["hotspotpolicy reclaim '" . UUID . "'" => $applied, 'hotspotpolicy cut' => $cut] + $reloaded);
     $got = (new ServiceController())->reclaimAction(UUID);
     check(Backend::$asked === ["hotspotpolicy reclaim '" . UUID . "'", 'filter reload skip_alias', 'hotspotpolicy cut'] &&
         $got['status'] === 'ok', 'taken back: the policy\'s id passed quoted, then the rest of an Apply');
@@ -312,6 +345,10 @@ namespace {
         'a new policy: no record of pipes, whatever is posted');
     check($settings->setPolicyAction(UUID) === ['set', 'policy', 'policies.policy', UUID, ['pipes' => 'down4=' . UUID .
         ':0123456789abcdef']], 'a policy saved: its record of pipes kept as Apply wrote it, whatever is posted');
+    Config::$asked = [];
+    $settings->setPolicyAction(UUID);
+    $ok = Config::$asked === ['lock', 'read'];
+    check($ok, 'a policy saved: OPNsense\'s lock, then that record read - an Apply under way has written it by then');
     check($settings->setPolicyAction('22222222-2222-4222-8222-222222222222')[4] === ['pipes' => ''],
         'a policy saved that is not there yet: no record of pipes');
 

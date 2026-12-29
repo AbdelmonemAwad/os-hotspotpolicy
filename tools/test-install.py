@@ -12,17 +12,17 @@
 
 As os-quota's test: the scripts are run with sh from a copy of the repository in which their absolute paths
 are moved into the temporary root - /usr/local, /var/db/os-hotspotpolicy, PHP's /var/lib/php/tmp and the
-caches in /tmp - and stand-ins answer for what only a firewall has: service and configctl, each writing
-down how it was called, configctl answering the plugin's Apply as apply.php answers it. What FreeBSD does
-otherwise is bridged in the copy: BSD's `cp -R dir/` copies what dir holds, written `dir/.` for GNU's cp;
-BSD's `mktemp -t prefix` takes a prefix, which a stand-in gives GNU's mktemp; and install's -o root -g
-wheel, which a test run by anyone cannot take, is left out by a stand-in.
+caches in /tmp - and stand-ins answer for what only a firewall has: service, configctl, daemon and pkill,
+each writing down how it was called, configctl answering the plugin's Apply as apply.php answers it. What
+FreeBSD does otherwise is bridged in the copy: BSD's `mktemp -t prefix` takes a prefix, which a stand-in
+gives GNU's mktemp; and install's -o root -g wheel, which a test run by anyone cannot take, is left out
+by a stand-in.
 
 What is checked is what the scripts do: which files are laid down with which modes, where the menu goes,
 that nothing is copied when a file has a syntax error, the page's Apply in its order - the pipes, the
 filter, the cut - and nothing after the pipes' step when it failed, the state of the plugin said; the
 removal in its order while the scripts are there - the plugin off, the filter without its rules, every
-connection of its rules cut, its pipes and its settings out (settled point nq11b) - and nothing of the
+connection of its rules cut, its pipes and its settings out - and nothing of the
 plugin left after, by the removal and by the package's; nothing done by the old package in an upgrade;
 and every configd action the scripts and the page's API ask for in the plugin's actions file.
 
@@ -43,10 +43,13 @@ MENU = '/usr/local/opnsense/mvc/app/models/OPNsense/HotspotPolicy/Menu/Menu.xml'
 XGS = '/usr/local/opnsense/mvc/app/models/OPNsense/XGS/Menu/Menu.xml'
 HOOK = '/usr/local/etc/inc/plugins.inc.d/hotspotpolicy.inc'
 STATE = '/var/db/os-hotspotpolicy'
+RECORD = STATE + '/selfcheck.json'                    # the self-check's
 LOCK = '/var/run/hotspotpolicy-apply.lock'
 CACHES = ['/var/lib/php/tmp/opnsense_menu_cache.xml', '/var/lib/php/tmp/opnsense_acl_cache.json',
           '/tmp/opnsense_menu_cache.xml', '/tmp/opnsense_acl_cache.json']
 COMMIT = '0123456789abcdef0123456789abcdef01234567'
+STARTED = ['daemon -f /usr/local/opnsense/scripts/hotspotpolicy/selfcheck.py --after install --wait record=no']
+STOPPED = ['pkill -f /usr/local/opnsense/scripts/[h]otspotpolicy/selfcheck record=yes']
 OFF = '{"status":"ok","enabled":false,"changes":[]}'
 ON = '{"status":"ok","enabled":true,"changes":["pipe 10000: Guests, download IPv4 made"]}'
 FAILED = '{"status":"failed","enabled":true,"errors":["pipe 10000 is not in dummynet"]}'
@@ -87,15 +90,20 @@ class Box:
             text = open(path, encoding='utf-8').read()
             # a path where one starts, not one inside another (/var/lib/php/tmp/ holds /tmp/ too)
             text = re.sub(r'(?<![\w/.-])(/usr/local/|/var/lib/php/tmp/|/tmp/opnsense_|/var/db/os-hotspotpolicy'
-                          r'|/var/run/hotspotpolicy)',
+                          r'|/var/run/hotspotpolicy|/bin/pkill|/usr/sbin/daemon\b)',
                           lambda m: self.fake + m.group(1), text)
-            text = text.replace('cp -R "${HERE}/src/" ', 'cp -R "${HERE}/src/." ')
             with open(path, 'w', encoding='utf-8', newline='\n') as handle:
                 handle.write(text)
         hook = self.fake + HOOK
         self.stub('configctl', 'echo "configctl $* hook=$([ -f %s ] && echo yes || echo no)" >> %s\n'
                                'case "$*" in "hotspotpolicy apply") cat %s ;; *) echo OK ;; esac' % (hook, self.calls, self.answer))
         self.stub('service', 'echo "service $*" >> %s' % self.calls)
+        # the self-check, which both installs start and both removals stop: written down apart, with whether its
+        # record was there; daemon starts nothing here, pkill stops nothing
+        self.asked = os.path.join(tmp, 'asked')
+        for path in ('/usr/sbin/daemon', '/bin/pkill'):
+            self.write(self.fake + path, '#!/bin/sh\necho "%s $* record=$([ -e %s ] && echo yes || echo no)" >> %s\n'
+                       % (os.path.basename(path), self.fake + RECORD, self.asked), 0o755)
         self.stub('mktemp', 'if [ "$1" = -d ] && [ "$2" = -t ]; then exec /usr/bin/env mktemp -d '
                             '"${TMPDIR:-/tmp}/$3.XXXXXX"; fi\nexec /usr/bin/env mktemp "$@"', real='mktemp')
         self.stub('install', 'a=""\nwhile [ $# -gt 0 ]; do case "$1" in -o|-g) shift 2 ;; *) a="$a \'$1\'"; shift ;; '
@@ -136,8 +144,16 @@ class Box:
             return []
 
     def forget(self):
-        if os.path.exists(self.calls):
-            os.remove(self.calls)
+        for path in (self.calls, self.asked):
+            if os.path.exists(path):
+                os.remove(path)
+
+    def selfcheck(self):
+        """What the scripts asked of the self-check since forget()."""
+        if not os.path.exists(self.asked):
+            return []
+        with open(self.asked, encoding='utf-8') as handle:
+            return handle.read().replace(self.fake, '').splitlines()
 
     def plugin_files(self):
         """Every file under the root that the plugin has a hand in."""
@@ -224,6 +240,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check('install.sh: every file of src/ laid down, and nothing else', laid, source_files())
     check('install.sh: the menu file placed, the caches cleared', (box.read(MENU), [c for c in CACHES if os.path.exists(box.fake + c)]),
           (menu_own, []))
+    check('install.sh: the self-check started, to wait for an install or update still going on', box.selfcheck(), STARTED)
     check('install.sh: configd told, then the Apply in its order - the pipes, the filter, the cut',
           box.called('service') + box.called('configctl'), ['service configd restart'] + APPLY)
     check('install.sh: the modes', [box.mode(p) for p in (
@@ -254,11 +271,13 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # uninstall.sh: the plugin off, the filter, the cut, its pipes and settings out, while its files are there
     os.remove(box.fake + XGS)
+    box.write(box.fake + RECORD, '{}')
     box.write(box.fake + STATE + '/apply.json', '{}')
     box.write(box.fake + LOCK, '')
     os.makedirs(box.fake + '/usr/local/opnsense/scripts/hotspotpolicy/__pycache__', exist_ok=True)
     box.forget()
     rc, out = box.run('install/uninstall.sh')
+    check('uninstall.sh: one that still waits stopped, while its record is there to be taken after it', box.selfcheck(), STOPPED)
     calls = box.called()
     check('uninstall.sh: the plugin off, the filter without its rules, every connection of its rules cut, its pipes and '
           'settings out - each while the hook and the scripts are there', calls[:4], REMOVE)
@@ -285,6 +304,7 @@ with tempfile.TemporaryDirectory() as tmp:
     box.reply(OFF)
     box.forget()
     rc, out = box.run('pkg/post-install.sh')
+    check('post-install.sh: the self-check started, to wait for pkg to end', box.selfcheck(), STARTED)
     check('post-install.sh: the menu placed, said, off', (rc, box.read(MENU) == menu_own, out.strip().splitlines()[-1]),
           (0, True, 'Hotspot Policy installed: the page is at Services > Captive Portal > Zone Policy (off until it is turned on in Settings)'))
     check('post-install.sh: configd, then the Apply in its order', box.called('service') + box.called('configctl'),
@@ -309,12 +329,14 @@ with tempfile.TemporaryDirectory() as tmp:
     box.write(box.fake + '/usr/local/opnsense/scripts/hotspotpolicy/__pycache__/cut.cpython-311.pyc', 'x')
     for path in source_files():
         os.remove(box.fake + path)
+    box.write(box.fake + RECORD, '{}')
     box.write(box.fake + STATE + '/apply.json', '{}')
     box.write(box.fake + LOCK, '')
     box.forget()
     rc, out = box.run('pkg/post-deinstall.sh')
-    check('post-deinstall.sh: nothing of the plugin left - the menu file, Python\'s caches, Apply\'s records and its lock',
-          box.plugin_files(), [])
+    check('post-deinstall.sh: one that still waits stopped first, or it would leave a record after this', box.selfcheck(), STOPPED)
+    check('post-deinstall.sh: nothing of the plugin left - the menu file, Python\'s caches, Apply\'s records and its lock, '
+          'the self-check\'s record, what the self-update keeps', box.plugin_files(), [])
     check('post-deinstall.sh: configd, then the filter without the hook', box.called('service') + box.called('configctl'),
           ['service configd restart', 'configctl filter reload skip_alias hook=no'])
 

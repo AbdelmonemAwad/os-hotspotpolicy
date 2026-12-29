@@ -52,6 +52,7 @@ CORE_26_7_3 = CORE_26_7 + ['registerDestinationNatRule', 'registerStaticNatRule'
 CORE_27_1 = [m for m in CORE_26_7_3 if m not in ('registerForwardRule', 'registerDNatRule', 'registerSNatRule')]
 
 HARNESS = r'''
+define('HOTSPOTPOLICY_SELFCHECK_RECORD', '/nonexistent/selfcheck.json');     // no self-check record of this machine
 $c = json_decode($argv[3], true);
 $config = $c['config'];
 if ($c['library']) {

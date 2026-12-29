@@ -17,7 +17,7 @@
  * HotspotPolicy\Rules plans it, Pipes carries it out), the policies' records of them written, the
  * configuration saved once; then, where a pipe changed, the shaper reloaded as its own page's Apply does it
  * - its templates, shaper reload, ipfw reload. OPNsense's reload configures what dnctl.conf names and takes
- * nothing away (rc.d/dnctl runs the file, no flush; phase 0's lab saw two pipes stay, 2026-11-20), so a pipe
+ * nothing away (rc.d/dnctl runs the file, no flush; the first lab saw two pipes stay, 2026-11-20), so a pipe
  * dummynet still holds whose number the model no longer has is to be deleted by that number - but not
  * here: until the filter is reloaded the rules in pf still name it, and dummynet drops what is sent to a
  * pipe it does not hold, every connection through it and every one the old rules make meanwhile. So those
@@ -27,16 +27,16 @@
  *
  * Then what the rules will be once the filter is reloaded - each zone's labels, as the hook will register
  * them - is written to /var/db/os-hotspotpolicy/apply.json beside the plugin's labels pf holds now, for
- * cut.py, which the page's Apply runs after the filter reload (settled point nq9).
+ * cut.py, which the page's Apply runs after the filter reload.
  *
  *   apply.php                 the pipes as the policies say
  *   apply.php --reclaim UUID  the same, with the pipes of that policy that were changed by hand made again
- *                             as the plugin makes them (nq7: not before the owner asks)
+ *                             as the plugin makes them (not before the owner asks)
  *   apply.php --off           the plugin switched off in config.xml: the first step of its removal, after
  *                             which a filter reload registers none of its rules
  *   apply.php --remove        every pipe of the plugin's taken out - one the owner's own rules name is left
  *                             - and then its own section of config.xml, so the configuration is as it was
- *                             before it (nq11b); the last step of its removal
+ *                             before it; the last step of its removal
  *
  * One JSON answer, and exit 0, always (the standard, section 6): what it could not do is in the answer and
  * in the system log. One Apply at a time.
@@ -130,6 +130,10 @@ for ($tries = 0; $lock !== false && !flock($lock, LOCK_EX | LOCK_NB); $tries++) 
     sleep(1);
 }
 
+/* config.xml kept from now until it is saved, as OPNsense's own pages keep it: a change another page saves
+   meanwhile waits, and is not written over with what was read before it */
+Config::getInstance()->lock();
+
 if ($mode === '--off') {
     $mine = new HotspotPolicy();
     $was = (string)$mine->general->enabled === '1';
@@ -182,13 +186,13 @@ foreach ($in['policies'] as $policy) {
 }
 $changes = Pipes::lines($done, $names);
 
-/* the shaper, as its page's Apply reloads it, where a pipe changed */
+/* the shaper, as its page's Apply reloads it, where a pipe changed; a part that did not do its work is said: with
+   its file not written, a limit changed in place stays in dummynet what it was */
 $piped = $done['created'] || $done['updated'] || $done['deleted'];
 if ($piped) {
     $backend = new Backend();
-    $backend->configdRun('template reload OPNsense/Shaper');
-    $backend->configdRun('template reload OPNsense/IPFW');
-    foreach (['shaper reload', 'ipfw reload'] as $action) {
+    $steps = ['template reload OPNsense/Shaper', 'template reload OPNsense/IPFW', 'shaper reload', 'ipfw reload'];
+    foreach ($steps as $action) {
         $said = trim((string)$backend->configdRun($action));
         if ($said !== 'OK') {
             $warnings[] = sprintf('%s: %s', $action, $said === '' ? 'no answer' : substr($said, 0, 200));

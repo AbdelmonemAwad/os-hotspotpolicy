@@ -13,6 +13,18 @@
 # connections were cut and its pipes and settings taken out in pre-deinstall, while the files that do it
 # were there.
 
+# A self-check still waiting for pkg to end is stopped first: it would find its own files gone, and leave a
+# record that says so. The bracket keeps the pattern from matching a shell that carries this text.
+/bin/pkill -f '/usr/local/opnsense/scripts/[h]otspotpolicy/selfcheck' 2> /dev/null || true
+
+# A release installed over this package brought files pkg does not know of, a hook or a line in cron among
+# them. install/copy-files.sh keeps the list of what it laid down: what pkg left of it goes too.
+if [ -f /usr/local/share/os-hotspotpolicy/files ]; then
+	while IFS= read -r FILE; do
+		rm -f "/usr/local/${FILE}" "/usr/local/${FILE}.pkgsave"
+	done < /usr/local/share/os-hotspotpolicy/files
+fi
+
 if [ -x /usr/local/opnsense/scripts/firmware/register.php ]; then
 	/usr/local/opnsense/scripts/firmware/register.php remove os-hotspotpolicy > /dev/null 2>&1 || true
 fi
@@ -39,6 +51,11 @@ rm -f /var/run/hotspotpolicy-apply.lock
 for d in /usr/local/opnsense/scripts/hotspotpolicy /usr/local/opnsense/mvc/app/library/OPNsense/HotspotPolicy; do
 	[ -d "${d}" ] && find "${d}" -depth -type d -empty -delete 2> /dev/null
 done
+
+# And what the self-update keeps, which it writes outside pkg: its lock from the first check on, and what it
+# installed where it took a release over this package. Left there, os-xgs-npu takes the plugin for one whose
+# install failed, and installs it again with its next update.
+rm -rf /usr/local/share/os-hotspotpolicy
 
 # the filter without the hook
 [ -f /usr/local/sbin/configctl ] && /usr/local/sbin/configctl filter reload skip_alias > /dev/null 2>&1 || true

@@ -62,10 +62,13 @@ class SettingsController extends ApiMutableModelControllerBase
     }
 
     /**
-     * A policy saved from its dialog: its record of its pipes stays what Apply wrote, whatever is posted.
+     * A policy saved from its dialog: its record of its pipes stays what Apply wrote, whatever is posted. Read
+     * under OPNsense's lock, as its own pages read what they save: an Apply under way writes these records, and
+     * the ones read before it was done would be put back over them.
      */
     public function setPolicyAction($uuid)
     {
+        Config::getInstance()->lock();
         $node = $this->getModel()->getNodeByReference('policies.policy.' . $uuid);
         return $this->setBase('policy', 'policies.policy', $uuid, ['pipes' => $node !== null ? (string)$node->pipes : '']);
     }

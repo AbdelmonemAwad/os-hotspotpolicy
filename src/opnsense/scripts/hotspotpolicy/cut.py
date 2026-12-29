@@ -10,7 +10,7 @@
 # BSD-2-Clause licence text, as the licence's first condition requires. Removing, shortening or
 # rewording these lines, or presenting such a work without them, infringes the author's copyright.
 #
-"""The cut at Apply (settled point nq9): the connections a changed policy no longer allows, cut once the
+"""The cut at Apply: the connections a changed policy no longer allows, cut once the
 filter reload has put its rules in pf - a client meets its zone's policy only.
 
 pf decides a connection at its first packet: a rule changed after that leaves it as it was, through the
