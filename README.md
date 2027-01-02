@@ -22,6 +22,10 @@
 
 One policy for each captive portal zone, set on one page: the destinations its logged-in clients may reach past this firewall, how fast each of them may download and upload, and whether Suricata inspects what they send.
 
+**How to use its page**, tab by tab, with pictures and what each value means:
+[the user guide](https://npuforge.org/docs/manual/hotspot-policy/), and
+[the same in Arabic](https://npuforge.org/ar/manual/hotspot-policy/).
+
 > **1.0.5, the latest (2026-12-29):** Apply takes back nothing that was saved on another page meanwhile,
 > and says what was not done ([its
 > notes](https://github.com/AbdelmonemAwad/os-hotspotpolicy/releases/tag/v1.0.5)). 1.0.0, the first
